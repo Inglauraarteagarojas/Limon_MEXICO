@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Vista Sensor + ThingSpeak</title>
+    <script src="https://aframe.io/releases/1.7.0/aframe.min.js"></script>
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            overflow: hidden;
+            font-family: Arial, sans-serif;
+            background: #eef3f6;
+        }
+
+        .top-panel {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            right: 690px;
+            z-index: 30;
+            background: rgba(255,255,255,0.94);
+            padding: 10px 14px;
+            border-radius: 10px;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.16);
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 10px;
+            font-size: 14px;
+        }
+        .top-panel strong { color: #16324f; }
+        .top-panel a,
+        .top-panel button {
+            text-decoration: none;
+            color: #0b63c9;
+            font-weight: bold;
+            border: none;
+            background: transparent;
+            cursor: pointer;
+            font-size: 14px;
+            padding: 0;
+        }
+        .tag {
+            background: #eef5ff;
+            color: #24517a;
+            border: 1px solid rgba(11,99,201,0.16);
+            padding: 3px 8px;
+            border-radius: 999px;
+            font-size: 12px;
+        }
+
+        .things-panel {
+            position: absolute;
+            top: 0;
+            right: 0;
+            width: 680px;
+            height: 100vh;
+            z-index: 25;
+            background: rgba(255,255,255,0.98);
+            border-left: 1px solid rgba(0,0,0,0.14);
+            box-shadow: -10px 0 30px rgba(0,0,0,0.20);
+            display: flex;
+            flex-direction: column;
+            transition: transform .28s ease;
+        }
+        .things-panel.hidden { transform: translateX(100%); }
+        .panel-head {
+            min-height: 66px;
+            padding: 12px 14px;
+            border-bottom: 1px solid rgba(0,0,0,0.10);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            background: #ffffff;
+        }
+        .panel-title {
+            font-size: 15px;
+            line-height: 1.25;
+            color: #14324a;
+            font-weight: 700;
+        }
+        .panel-title span {
+            display: block;
+            font-size: 12px;
+            font-weight: 400;
+            color: #607080;
+            margin-top: 2px;
+        }
+        .panel-head button {
+            border: 1px solid rgba(11,99,201,0.22);
+            background: #f3f8ff;
+            color: #0b63c9;
+            padding: 7px 9px;
+            border-radius: 8px;
+            font-size: 12px;
+            font-weight: 700;
+            cursor: pointer;
+        }
+        .panel-body {
+            overflow-y: auto;
+            padding: 14px;
+            height: calc(100vh - 66px);
+        }
+        .charts-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+        }
+        .chart-card {
+            background: #ffffff;
+            border: 1px solid rgba(0,0,0,0.11);
+            border-radius: 14px;
+            overflow: hidden;
+            box-shadow: 0 6px 18px rgba(0,0,0,0.08);
+        }
+        .chart-head {
+            padding: 10px 12px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+            background: #f7fafc;
+            border-bottom: 1px solid rgba(0,0,0,0.08);
+        }
+        .chart-head h3 {
+            margin: 0;
+            font-size: 14px;
+            color: #16324f;
+        }
+        .chart-head a {
+            color: #0b63c9;
+            font-size: 12px;
+            font-weight: bold;
+            text-decoration: none;
+        }
+        .chart-frame-wrap {
+            width: 100%;
+            height: 270px;
+            background: #fff;
+        }
+        .chart-frame {
+            width: 100%;
+            height: 100%;
+            border: 0;
+            display: block;
+            background: #fff;
+        }
+        .note {
+            background: #f0f7ff;
+            border: 1px solid rgba(11,99,201,0.16);
+            color: #24517a;
+            border-radius: 12px;
+            padding: 11px 12px;
+            font-size: 12px;
+            line-height: 1.45;
+            margin-bottom: 14px;
+        }
+        .floating-toggle {
+            position: absolute;
+            right: 682px;
+            top: 78px;
+            z-index: 35;
+            background: #ffffff;
+            color: #0b63c9;
+            border: 1px solid rgba(0,0,0,0.14);
+            border-radius: 10px 0 0 10px;
+            box-shadow: 0 6px 18px rgba(0,0,0,0.18);
+            padding: 9px 10px;
+            font-weight: 700;
+            cursor: pointer;
+        }
+        .things-panel.hidden + .floating-toggle { right: 8px; border-radius: 10px; }
+
+        a-scene {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+        }
+
+        @media (max-width: 1100px) {
+            .top-panel { right: 8px; }
+            .things-panel {
+                width: 100%;
+                height: 68vh;
+                top: auto;
+                bottom: 0;
+                border-left: 0;
+                border-top: 1px solid rgba(0,0,0,0.14);
+                transform: translateY(0);
+            }
+            .things-panel.hidden { transform: translateY(100%); }
+            .panel-body { height: calc(68vh - 66px); }
+            .floating-toggle {
+                right: 10px;
+                top: auto;
+                bottom: calc(68vh + 8px);
+                border-radius: 10px;
+            }
+            .things-panel.hidden + .floating-toggle {
+                right: 10px;
+                bottom: 10px;
+            }
+        }
+        @media (max-width: 720px) {
+            .top-panel {
+                left: 8px;
+                top: 8px;
+                padding: 8px 10px;
+                font-size: 13px;
+            }
+            .charts-grid { grid-template-columns: 1fr; }
+            .chart-frame-wrap { height: 250px; }
+        }
+    </style>
+</head>
+<body>
+    <div class="top-panel">
+        <strong>Vista Sensor 3D</strong>
+        <span class="tag">Terreno: modelo.glb</span>
+        <span class="tag">Sensor: sensor.glb</span>
+        <span class="tag">ThingSpeak · Canal 2928250</span>
+        <a href="index.html">Volver</a>
+    </div>
+
+    <a-scene background="color: #eef3f6" embedded renderer="antialias: true" shadow="type: pcfsoft">
+        <a-assets>
+            <a-asset-item id="terrenoModel" src="modelo.glb"></a-asset-item>
+            <a-asset-item id="sensorModel" src="sensor.glb"></a-asset-item>
+        </a-assets>
+
+        <!-- Terreno/base 3D igual al HTML anterior -->
+        <a-entity
+            id="terreno"
+            gltf-model="#terrenoModel"
+            position="0 0 0"
+            scale="1 1 1"
+            rotation="180 0 0"
+            shadow="receive: true">
+        </a-entity>
+
+        <!-- Sensor visible sobre el terreno -->
+        <a-entity
+            id="sensorBoton"
+            gltf-model="#sensorModel"
+            position="0 5 -14"
+            scale="6 6 6"
+            rotation="0 45 0"
+            class="clickable"
+            shadow="cast: true"
+            animation="property: rotation; to: 0 405 0; loop: true; dur: 15000; easing: linear">
+        </a-entity>
+
+        <a-text
+            value="Sensor IoT"
+            position="0 10 -14"
+            align="center"
+            color="#111"
+            width="18">
+        </a-text>
+
+        <!-- Luces -->
+        <a-light type="ambient" intensity="1.55"></a-light>
+        <a-light type="directional" position="10 20 10" intensity="2.0" castShadow="true"></a-light>
+
+        <!-- Cámara con rig para mouse, rueda y teclado -->
+        <a-entity id="cameraRig" position="0 16 50" rotation="-16 0 0">
+            <a-camera id="mainCamera" cursor="rayOrigin: mouse"></a-camera>
+        </a-entity>
+    </a-scene>
+
+    <aside id="thingsPanel" class="things-panel" aria-label="Panel de gráficas ThingSpeak">
+        <div class="panel-head">
+            <div class="panel-title">Panel ThingSpeak del sensor<span>Canal 2928250 · actualización dinámica cada 15 segundos</span></div>
+            <button type="button" onclick="togglePanel()">Ocultar</button>
+        </div>
+        <div class="panel-body">
+            <div class="note">
+                Las gráficas se cargan directamente desde ThingSpeak mediante <b>iframe</b>. Si no aparecen en local, abre el proyecto desde un servidor web local o desde Visual Studio/IIS Express, no con doble clic directo al archivo.
+            </div>
+
+            <div class="charts-grid">
+                <section class="chart-card">
+                    <div class="chart-head">
+                        <h3>Gráfica 1 · Field 1</h3>
+                        <a href="https://thingspeak.mathworks.com/channels/2928250/charts/1?bgcolor=%23ffffff&color=%23d62020&dynamic=true&results=60&type=line&update=15" target="_blank" rel="noopener">Abrir</a>
+                    </div>
+                    <div class="chart-frame-wrap">
+                        <iframe class="chart-frame" title="ThingSpeak gráfica 1" src="https://thingspeak.mathworks.com/channels/2928250/charts/1?bgcolor=%23ffffff&color=%23d62020&dynamic=true&results=60&type=line&update=15"></iframe>
+                    </div>
+                </section>
+
+                <section class="chart-card">
+                    <div class="chart-head">
+                        <h3>Gráfica 2 · Field 3</h3>
+                        <a href="https://thingspeak.mathworks.com/channels/2928250/charts/3?bgcolor=%23ffffff&color=%23d62020&dynamic=true&results=60&type=line&update=15" target="_blank" rel="noopener">Abrir</a>
+                    </div>
+                    <div class="chart-frame-wrap">
+                        <iframe class="chart-frame" title="ThingSpeak gráfica 2" src="https://thingspeak.mathworks.com/channels/2928250/charts/3?bgcolor=%23ffffff&color=%23d62020&dynamic=true&results=60&type=line&update=15"></iframe>
+                    </div>
+                </section>
+
+                <section class="chart-card">
+                    <div class="chart-head">
+                        <h3>Gráfica 3 · Field 2</h3>
+                        <a href="https://thingspeak.mathworks.com/channels/2928250/charts/2?bgcolor=%23ffffff&color=%23d62020&dynamic=true&results=60&type=line&update=15" target="_blank" rel="noopener">Abrir</a>
+                    </div>
+                    <div class="chart-frame-wrap">
+                        <iframe class="chart-frame" title="ThingSpeak gráfica 3" src="https://thingspeak.mathworks.com/channels/2928250/charts/2?bgcolor=%23ffffff&color=%23d62020&dynamic=true&results=60&type=line&update=15"></iframe>
+                    </div>
+                </section>
+
+                <section class="chart-card">
+                    <div class="chart-head">
+                        <h3>Gráfica 4 · Field 4</h3>
+                        <a href="https://thingspeak.mathworks.com/channels/2928250/charts/4?bgcolor=%23ffffff&color=%23d62020&dynamic=true&results=60&type=line&update=15" target="_blank" rel="noopener">Abrir</a>
+                    </div>
+                    <div class="chart-frame-wrap">
+                        <iframe class="chart-frame" title="ThingSpeak gráfica 4" src="https://thingspeak.mathworks.com/channels/2928250/charts/4?bgcolor=%23ffffff&color=%23d62020&dynamic=true&results=60&type=line&update=15"></iframe>
+                    </div>
+                </section>
+            </div>
+        </div>
+    </aside>
+    <button id="toggleBtn" class="floating-toggle" type="button" onclick="togglePanel()">Panel</button>
+
+    <script>
+        function togglePanel() {
+            const panel = document.getElementById('thingsPanel');
+            panel.classList.toggle('hidden');
+        }
+
+        document.addEventListener('DOMContentLoaded', function () {
+            const sensor = document.querySelector('#sensorBoton');
+            const rig = document.querySelector('#cameraRig');
+            const scene = document.querySelector('a-scene');
+
+            sensor.addEventListener('click', function () {
+                document.getElementById('thingsPanel').classList.remove('hidden');
+            });
+
+            let isDragging = false;
+            let previousMousePosition = { x: 0, y: 0 };
+
+            scene.addEventListener('loaded', function () {
+                const canvas = scene.canvas;
+
+                canvas.addEventListener('mousedown', function (e) {
+                    isDragging = true;
+                    previousMousePosition.x = e.clientX;
+                    previousMousePosition.y = e.clientY;
+                });
+            });
+
+            window.addEventListener('mouseup', function () {
+                isDragging = false;
+            });
+
+            window.addEventListener('mousemove', function (e) {
+                if (!isDragging) return;
+
+                const rotation = rig.getAttribute('rotation');
+                const deltaX = e.clientX - previousMousePosition.x;
+                const deltaY = e.clientY - previousMousePosition.y;
+
+                rotation.y += deltaX * 0.15;
+                rotation.x += deltaY * 0.10;
+
+                if (rotation.x < -89) rotation.x = -89;
+                if (rotation.x > 89) rotation.x = 89;
+
+                rig.setAttribute('rotation', rotation);
+
+                previousMousePosition.x = e.clientX;
+                previousMousePosition.y = e.clientY;
+            });
+
+            window.addEventListener('wheel', function (e) {
+                e.preventDefault();
+                const pos = rig.getAttribute('position');
+
+                if (e.deltaY > 0) pos.z += 2;
+                else pos.z -= 2;
+
+                if (pos.z < 10) pos.z = 10;
+                if (pos.z > 120) pos.z = 120;
+
+                rig.setAttribute('position', pos);
+            }, { passive: false });
+
+            window.addEventListener('keydown', function (e) {
+                const pos = rig.getAttribute('position');
+
+                if (e.key === 'w' || e.key === 'W') pos.y += 1;
+                if (e.key === 's' || e.key === 'S') pos.y -= 1;
+                if (e.key === 'a' || e.key === 'A') pos.x -= 1;
+                if (e.key === 'd' || e.key === 'D') pos.x += 1;
+
+                rig.setAttribute('position', pos);
+            });
+        });
+    </script>
+</body>
+</html>

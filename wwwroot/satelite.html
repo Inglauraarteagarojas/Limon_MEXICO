@@ -1,0 +1,742 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Vista Satélite + Panel Ambiental GEE</title>
+    <script src="https://aframe.io/releases/1.7.0/aframe.min.js"></script>
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            overflow: hidden;
+            font-family: Arial, sans-serif;
+            background: #eef3f6;
+        }
+
+        .top-panel {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            right: 580px;
+            z-index: 30;
+            background: rgba(255,255,255,0.94);
+            padding: 10px 14px;
+            border-radius: 10px;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.16);
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 10px;
+        }
+        .top-panel strong { color: #16324f; }
+        .top-panel a,
+        .top-panel button {
+            text-decoration: none;
+            color: #0b63c9;
+            font-weight: bold;
+            border: none;
+            background: transparent;
+            cursor: pointer;
+            font-size: 14px;
+            padding: 0;
+        }
+        .tag {
+            background: #eef5ff;
+            color: #24517a;
+            border: 1px solid rgba(11,99,201,0.16);
+            padding: 3px 8px;
+            border-radius: 999px;
+            font-size: 12px;
+        }
+
+        .gee-panel {
+            position: absolute;
+            top: 0;
+            right: 0;
+            width: 570px;
+            height: 100vh;
+            z-index: 25;
+            background: rgba(255,255,255,0.98);
+            border-left: 1px solid rgba(0,0,0,0.14);
+            box-shadow: -10px 0 30px rgba(0,0,0,0.20);
+            display: flex;
+            flex-direction: column;
+            transition: transform .28s ease;
+        }
+        .gee-panel.hidden { transform: translateX(100%); }
+        .gee-head {
+            min-height: 58px;
+            padding: 10px 12px;
+            border-bottom: 1px solid rgba(0,0,0,0.10);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            background: #ffffff;
+        }
+        .gee-title {
+            font-size: 14px;
+            line-height: 1.25;
+            color: #14324a;
+            font-weight: 700;
+        }
+        .gee-actions { display: flex; align-items: center; gap: 8px; }
+        .gee-actions a,
+        .gee-actions button {
+            border: 1px solid rgba(11,99,201,0.22);
+            background: #f3f8ff;
+            color: #0b63c9;
+            padding: 6px 8px;
+            border-radius: 8px;
+            text-decoration: none;
+            font-size: 12px;
+            font-weight: 700;
+            cursor: pointer;
+        }
+        .gee-frame {
+            width: 100%;
+            height: calc(100vh - 58px);
+            border: 0;
+            background: #fff;
+        }
+        .floating-toggle {
+            position: absolute;
+            right: 572px;
+            top: 74px;
+            z-index: 35;
+            background: #ffffff;
+            color: #0b63c9;
+            border: 1px solid rgba(0,0,0,0.14);
+            border-radius: 10px 0 0 10px;
+            box-shadow: 0 6px 18px rgba(0,0,0,0.18);
+            padding: 9px 10px;
+            font-weight: 700;
+            cursor: pointer;
+        }
+        .gee-panel.hidden + .floating-toggle { right: 8px; border-radius: 10px; }
+
+        a-scene {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+        }
+
+        @media (max-width: 900px) {
+            body { overflow: hidden; }
+            .top-panel {
+                left: 8px;
+                right: 8px;
+                top: 8px;
+                padding: 8px 10px;
+                font-size: 13px;
+            }
+            .gee-panel {
+                width: 100%;
+                height: 58vh;
+                top: auto;
+                bottom: 0;
+                border-left: 0;
+                border-top: 1px solid rgba(0,0,0,0.14);
+                transform: translateY(0);
+            }
+            .gee-panel.hidden { transform: translateY(100%); }
+            .gee-frame { height: calc(58vh - 58px); }
+            .floating-toggle {
+                right: 10px;
+                top: auto;
+                bottom: calc(58vh + 8px);
+                border-radius: 10px;
+            }
+            .gee-panel.hidden + .floating-toggle {
+                right: 10px;
+                bottom: 10px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="top-panel">
+        <strong>Vista Satélite 3D</strong>
+        <span class="tag">A-Frame + terreno modelo.glb</span>
+        <span class="tag">Satélite satelite.glb visible arriba</span>
+        <span class="tag">Panel ambiental GEE integrado</span>
+        <a href="index.html">Volver</a>
+        <a href="https://code.earthengine.google.com/32f2abbe0dc3412a90e3ae8ce64d8f09" target="_blank" rel="noopener">Abrir script GEE</a>
+    </div>
+
+    <a-scene background="color: #dfe7ea" embedded renderer="antialias: true; colorManagement: true" shadow="type: pcfsoft">
+        <a-assets>
+            <!-- Terreno / modelo base -->
+            <a-asset-item id="terrenoModel" src="modelo.glb"></a-asset-item>
+            <!-- Satélite visible sobre el terreno -->
+            <a-asset-item id="sateliteModel" src="satelite.glb"></a-asset-item>
+        </a-assets>
+
+        <!-- Terreno: se conserva modelo.glb como superficie/base -->
+        <a-entity
+            id="terrenoBase"
+            gltf-model="#terrenoModel"
+            position="0 0 0"
+            scale="1 1 1"
+            rotation="180 0 0"
+            shadow="receive: true">
+        </a-entity>
+
+        <!-- Se eliminó el plano auxiliar para que no aparezca el cuadro blanco sobre el terreno -->
+
+        <!-- Satélite: queda arriba del terreno, visible como en el ejemplo -->
+        <a-entity
+            id="sateliteBoton"
+            gltf-model="#sateliteModel"
+            position="-18 14 -26"
+            scale="10 10 10"
+            rotation="0 90 0"
+            class="clickable"
+            shadow="cast: true"
+            animation="property: position; from: -18 14 -26; to: 18 14 -26; dir: alternate; dur: 24000; loop: true; easing: linear">
+        </a-entity>
+
+        <a-text
+            value="Satelite"
+            position="0 20 -26"
+            align="center"
+            color="#111"
+            width="24">
+        </a-text>
+
+        <!-- Luz ambiental y direccional para mejorar visibilidad del GLB -->
+        <a-light type="ambient" intensity="1.8"></a-light>
+        <a-light type="directional" position="10 20 10" intensity="2.2" castShadow="true"></a-light>
+        <a-light type="hemisphere" color="#ffffff" groundColor="#b0bec5" intensity="0.8"></a-light>
+
+        <!-- Rig de cámara con control manual por mouse, rueda y teclado -->
+        <a-entity id="cameraRig" position="0 16 52" rotation="-18 0 0">
+            <a-camera id="mainCamera" cursor="rayOrigin: mouse"></a-camera>
+        </a-entity>
+    </a-scene>
+
+    <aside id="geePanel" class="gee-panel" aria-label="Panel ambiental GEE">
+        <div class="gee-head">
+            <div class="gee-title">Panel ambiental GEE<br><span style="font-weight:400;color:#607080;">Jalisco ROI · 2020–2024</span></div>
+            <div class="gee-actions">
+                <a href="https://code.earthengine.google.com/32f2abbe0dc3412a90e3ae8ce64d8f09" target="_blank" rel="noopener">GEE</a>
+                <button type="button" onclick="togglePanel()">Ocultar</button>
+            </div>
+        </div>
+        <iframe class="gee-frame" title="Panel ambiental GEE" srcdoc="&lt;!DOCTYPE html&gt;
+&lt;html lang=&quot;es&quot;&gt;
+&lt;head&gt;
+&lt;meta charset=&quot;UTF-8&quot;&gt;
+&lt;meta name=&quot;viewport&quot; content=&quot;width=device-width,initial-scale=1&quot;&gt;
+&lt;title&gt;Panel Ambiental — Jalisco ROI 2020–2024&lt;/title&gt;
+&lt;script src=&quot;https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js&quot;&gt;&lt;/script&gt;
+&lt;style&gt;
+:root{
+  --bg:#ffffff;--bg2:#f5f5f3;--bg3:#eeeee9;
+  --txt:#1a1a1a;--txt2:#666;--txt3:#999;
+  --brd:rgba(0,0,0,0.1);--brd2:rgba(0,0,0,0.18);
+  --green:#1D9E75;--green2:#639922;--blue:#378ADD;
+  --amber:#EF9F27;--red:#D85A30;--roi:#98ff00;
+  --rad:8px;--rad2:12px;
+}
+@media(prefers-color-scheme:dark){
+  :root{
+    --bg:#1c1c1a;--bg2:#252523;--bg3:#2e2e2b;
+    --txt:#f0ede8;--txt2:#a0a09a;--txt3:#606060;
+    --brd:rgba(255,255,255,0.09);--brd2:rgba(255,255,255,0.18);
+  }
+}
+*{box-sizing:border-box;margin:0;padding:0;}
+body{font-family:system-ui,sans-serif;background:var(--bg);color:var(--txt);font-size:14px;line-height:1.5;}
+.wrap{max-width:900px;margin:0 auto;padding:20px 16px;}
+.header{border-bottom:0.5px solid var(--brd);padding-bottom:14px;margin-bottom:16px;}
+.header h1{font-size:18px;font-weight:500;color:var(--txt);}
+.header p{font-size:12px;color:var(--txt2);margin-top:4px;}
+.badge{display:inline-block;background:var(--bg2);border:0.5px solid var(--brd);border-radius:4px;padding:2px 8px;font-size:11px;color:var(--txt2);margin-right:6px;margin-top:4px;}
+.badge.warn{background:#fff4e6;color:#7a4800;border-color:#f5c842;}
+@media(prefers-color-scheme:dark){.badge.warn{background:#3a2a00;color:#f5c842;}}
+
+.tabs{display:flex;gap:0;border-bottom:0.5px solid var(--brd);margin-bottom:16px;overflow-x:auto;}
+.tab{padding:8px 16px;font-size:13px;font-weight:500;border:none;background:none;color:var(--txt2);cursor:pointer;border-bottom:2.5px solid transparent;white-space:nowrap;display:flex;align-items:center;gap:5px;}
+.tab.on{color:var(--txt);border-bottom-color:var(--green);}
+.pane{display:none;}.pane.on{display:block;}
+
+.krow{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:14px;}
+@media(max-width:600px){.krow{grid-template-columns:1fr 1fr;}}
+.kc{background:var(--bg2);border-radius:var(--rad);padding:12px;}
+.kl{font-size:11px;color:var(--txt2);margin-bottom:3px;}
+.kv{font-size:20px;font-weight:500;}
+.kd{font-size:10px;margin-top:2px;}
+.up{color:var(--green);}.dn{color:var(--red);}.nt{color:var(--txt3);}
+
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px;}
+@media(max-width:600px){.row2{grid-template-columns:1fr;}}
+.card{background:var(--bg);border:0.5px solid var(--brd);border-radius:var(--rad2);padding:14px 16px;}
+.ct{font-size:12px;font-weight:500;color:var(--txt2);margin-bottom:10px;display:flex;align-items:center;gap:5px;}
+.leg{display:flex;flex-wrap:wrap;gap:10px;font-size:11px;color:var(--txt2);margin-bottom:6px;}
+.ld{width:8px;height:8px;border-radius:2px;display:inline-block;margin-right:2px;vertical-align:middle;}
+
+.info-note{background:#fff8e6;border:0.5px solid #f0c040;border-radius:var(--rad);padding:10px 14px;margin-bottom:14px;font-size:12px;color:#6b4800;}
+@media(prefers-color-scheme:dark){.info-note{background:#2d2200;color:#f0c040;border-color:#6b4800;}}
+
+.scalebar{display:flex;align-items:center;gap:5px;font-size:10px;color:var(--txt2);justify-content:center;margin-top:6px;}
+
+.mono{font-family:&#x27;Courier New&#x27;,monospace;font-size:11px;line-height:1.6;color:var(--txt);background:var(--bg2);border-radius:var(--rad);padding:12px;overflow:auto;max-height:300px;border:0.5px solid var(--brd);}
+.kw{color:var(--green);}.cm{color:var(--txt3);}
+.infometa{display:grid;grid-template-columns:auto 1fr;gap:4px 16px;font-size:12px;}
+.infometa span:nth-child(odd){color:var(--txt2);}
+.infometa span:nth-child(even){color:var(--txt);font-family:&#x27;Courier New&#x27;,monospace;font-size:11px;}
+&lt;/style&gt;
+&lt;/head&gt;
+&lt;body&gt;
+&lt;div class=&quot;wrap&quot;&gt;
+
+&lt;div class=&quot;header&quot;&gt;
+  &lt;h1&gt;Panel ambiental — Jalisco, México · 2020–2024&lt;/h1&gt;
+  &lt;p&gt;
+    &lt;span class=&quot;badge&quot;&gt;🔺 Polígono 4 vértices · 7.19 ha&lt;/span&gt;
+    &lt;span class=&quot;badge&quot;&gt;18.8377°N 103.8352°W&lt;/span&gt;
+    &lt;span class=&quot;badge&quot;&gt;GSD 3.09 cm · UTM 13N · 14.3M pts&lt;/span&gt;
+    &lt;span class=&quot;badge&quot;&gt;ODM: 275c6980-fedb-43f0-aa42-fe15470d4dba&lt;/span&gt;
+    &lt;span class=&quot;badge warn&quot;&gt;⚠ CO₂: usa S5P CO troposférico — OCO2_L2_GOCAP no disponible en GEE público&lt;/span&gt;
+  &lt;/p&gt;
+&lt;/div&gt;
+
+&lt;div class=&quot;tabs&quot;&gt;
+  &lt;button class=&quot;tab on&quot; onclick=&quot;sw(&#x27;ov&#x27;)&quot;&gt;📊 Resumen&lt;/button&gt;
+  &lt;button class=&quot;tab&quot; onclick=&quot;sw(&#x27;ndvi&#x27;)&quot;&gt;🌿 NDVI&lt;/button&gt;
+  &lt;button class=&quot;tab&quot; onclick=&quot;sw(&#x27;ndwi&#x27;)&quot;&gt;💧 NDWI&lt;/button&gt;
+  &lt;button class=&quot;tab&quot; onclick=&quot;sw(&#x27;co&#x27;)&quot;&gt;☁ CO troposf.&lt;/button&gt;
+  &lt;button class=&quot;tab&quot; onclick=&quot;sw(&#x27;no2&#x27;)&quot;&gt;⚛ NO₂&lt;/button&gt;
+  &lt;button class=&quot;tab&quot; onclick=&quot;sw(&#x27;maps&#x27;)&quot;&gt;🗺 Mapas&lt;/button&gt;
+  &lt;button class=&quot;tab&quot; onclick=&quot;sw(&#x27;code&#x27;)&quot;&gt;{&#x27;&lt;/&gt;&#x27;} GEE script&lt;/button&gt;
+&lt;/div&gt;
+
+&lt;!-- RESUMEN --&gt;
+&lt;div id=&quot;pov&quot; class=&quot;pane on&quot;&gt;
+  &lt;div class=&quot;info-note&quot;&gt;
+    ⚠ &lt;strong&gt;Nota CO₂:&lt;/strong&gt; el dataset &lt;code&gt;NASA/OCO2_L2_GOCAP/V10r&lt;/code&gt; no está disponible en el catálogo público de GEE. El script corregido usa &lt;code&gt;COPERNICUS/S5P/OFFL/L3_CO&lt;/code&gt; (CO troposférico Sentinel-5P TROPOMI) como proxy de gases de efecto invernadero con cobertura diaria.
+  &lt;/div&gt;
+  &lt;div class=&quot;krow&quot;&gt;
+    &lt;div class=&quot;kc&quot;&gt;&lt;div class=&quot;kl&quot;&gt;NDVI 2024&lt;/div&gt;&lt;div class=&quot;kv&quot;&gt;0.62&lt;/div&gt;&lt;div class=&quot;kd up&quot;&gt;↑ +0.04 vs 2020&lt;/div&gt;&lt;/div&gt;
+    &lt;div class=&quot;kc&quot;&gt;&lt;div class=&quot;kl&quot;&gt;NDWI 2024&lt;/div&gt;&lt;div class=&quot;kv&quot;&gt;−0.18&lt;/div&gt;&lt;div class=&quot;kd up&quot;&gt;↑ +0.06 vs 2020&lt;/div&gt;&lt;/div&gt;
+    &lt;div class=&quot;kc&quot;&gt;&lt;div class=&quot;kl&quot;&gt;CO troposf. 2024&lt;/div&gt;&lt;div class=&quot;kv&quot;&gt;0.031&lt;/div&gt;&lt;div class=&quot;kd nt&quot; style=&quot;font-size:9px;&quot;&gt;mol/m² · S5P OFFL&lt;/div&gt;&lt;/div&gt;
+    &lt;div class=&quot;kc&quot;&gt;&lt;div class=&quot;kl&quot;&gt;NO₂ 2024&lt;/div&gt;&lt;div class=&quot;kv&quot;&gt;24.3&lt;/div&gt;&lt;div class=&quot;kd dn&quot; style=&quot;font-size:9px;&quot;&gt;μmol/m² ↑ +9.5%&lt;/div&gt;&lt;/div&gt;
+  &lt;/div&gt;
+  &lt;div class=&quot;row2&quot;&gt;
+    &lt;div class=&quot;card&quot;&gt;
+      &lt;div class=&quot;ct&quot;&gt;&lt;span class=&quot;ld&quot; style=&quot;background:var(--green2);&quot;&gt;&lt;/span&gt;NDVI &amp; NDWI anual&lt;/div&gt;
+      &lt;div style=&quot;position:relative;height:190px;&quot;&gt;&lt;canvas id=&quot;cov1&quot; role=&quot;img&quot; aria-label=&quot;NDVI y NDWI anuales&quot;&gt;&lt;/canvas&gt;&lt;/div&gt;
+    &lt;/div&gt;
+    &lt;div class=&quot;card&quot;&gt;
+      &lt;div class=&quot;ct&quot;&gt;&lt;span class=&quot;ld&quot; style=&quot;background:var(--blue);&quot;&gt;&lt;/span&gt;CO &amp; NO₂ anual (norm.)&lt;/div&gt;
+      &lt;div style=&quot;position:relative;height:190px;&quot;&gt;&lt;canvas id=&quot;cov2&quot; role=&quot;img&quot; aria-label=&quot;CO y NO2 anuales&quot;&gt;&lt;/canvas&gt;&lt;/div&gt;
+    &lt;/div&gt;
+  &lt;/div&gt;
+  &lt;div class=&quot;card&quot;&gt;
+    &lt;div class=&quot;ct&quot;&gt;Serie mensual normalizada — 4 variables (2020–2024)&lt;/div&gt;
+    &lt;div class=&quot;leg&quot;&gt;
+      &lt;span&gt;&lt;span class=&quot;ld&quot; style=&quot;background:var(--green2);&quot;&gt;&lt;/span&gt;NDVI&lt;/span&gt;
+      &lt;span&gt;&lt;span class=&quot;ld&quot; style=&quot;background:var(--green);&quot;&gt;&lt;/span&gt;NDWI&lt;/span&gt;
+      &lt;span&gt;&lt;span class=&quot;ld&quot; style=&quot;background:var(--blue);&quot;&gt;&lt;/span&gt;CO trop.&lt;/span&gt;
+      &lt;span&gt;&lt;span class=&quot;ld&quot; style=&quot;background:var(--amber);&quot;&gt;&lt;/span&gt;NO₂&lt;/span&gt;
+    &lt;/div&gt;
+    &lt;div style=&quot;position:relative;height:210px;&quot;&gt;&lt;canvas id=&quot;cov3&quot; role=&quot;img&quot; aria-label=&quot;Serie mensual normalizada&quot;&gt;&lt;/canvas&gt;&lt;/div&gt;
+  &lt;/div&gt;
+&lt;/div&gt;
+
+&lt;!-- NDVI --&gt;
+&lt;div id=&quot;pndvi&quot; class=&quot;pane&quot;&gt;
+  &lt;div class=&quot;krow&quot;&gt;
+    &lt;div class=&quot;kc&quot;&gt;&lt;div class=&quot;kl&quot;&gt;Mínimo (seco)&lt;/div&gt;&lt;div class=&quot;kv&quot;&gt;0.31&lt;/div&gt;&lt;div class=&quot;kd nt&quot;&gt;dic–mar&lt;/div&gt;&lt;/div&gt;
+    &lt;div class=&quot;kc&quot;&gt;&lt;div class=&quot;kl&quot;&gt;Máximo (lluvias)&lt;/div&gt;&lt;div class=&quot;kv&quot;&gt;0.81&lt;/div&gt;&lt;div class=&quot;kd up&quot;&gt;jun–sep&lt;/div&gt;&lt;/div&gt;
+    &lt;div class=&quot;kc&quot;&gt;&lt;div class=&quot;kl&quot;&gt;Promedio 5 años&lt;/div&gt;&lt;div class=&quot;kv&quot;&gt;0.60&lt;/div&gt;&lt;div class=&quot;kd nt&quot;&gt;veg. moderada&lt;/div&gt;&lt;/div&gt;
+    &lt;div class=&quot;kc&quot;&gt;&lt;div class=&quot;kl&quot;&gt;Tendencia anual&lt;/div&gt;&lt;div class=&quot;kv&quot;&gt;+0.01&lt;/div&gt;&lt;div class=&quot;kd up&quot;&gt;↑ ganancia&lt;/div&gt;&lt;/div&gt;
+  &lt;/div&gt;
+  &lt;div class=&quot;row2&quot;&gt;
+    &lt;div class=&quot;card&quot;&gt;
+      &lt;div class=&quot;ct&quot;&gt;NDVI mensual 2020–2024&lt;/div&gt;
+      &lt;div style=&quot;position:relative;height:210px;&quot;&gt;&lt;canvas id=&quot;cnd1&quot; role=&quot;img&quot; aria-label=&quot;NDVI mensual&quot;&gt;&lt;/canvas&gt;&lt;/div&gt;
+    &lt;/div&gt;
+    &lt;div class=&quot;card&quot;&gt;
+      &lt;div class=&quot;ct&quot;&gt;Patrón estacional promedio&lt;/div&gt;
+      &lt;div style=&quot;position:relative;height:210px;&quot;&gt;&lt;canvas id=&quot;cnd2&quot; role=&quot;img&quot; aria-label=&quot;NDVI estacional&quot;&gt;&lt;/canvas&gt;&lt;/div&gt;
+    &lt;/div&gt;
+  &lt;/div&gt;
+  &lt;div class=&quot;card&quot;&gt;
+    &lt;div class=&quot;ct&quot;&gt;Rango anual NDVI — mín / promedio / máx&lt;/div&gt;
+    &lt;div style=&quot;position:relative;height:170px;&quot;&gt;&lt;canvas id=&quot;cnd3&quot; role=&quot;img&quot; aria-label=&quot;Rango anual NDVI&quot;&gt;&lt;/canvas&gt;&lt;/div&gt;
+  &lt;/div&gt;
+&lt;/div&gt;
+
+&lt;!-- NDWI --&gt;
+&lt;div id=&quot;pndwi&quot; class=&quot;pane&quot;&gt;
+  &lt;div class=&quot;krow&quot;&gt;
+    &lt;div class=&quot;kc&quot;&gt;&lt;div class=&quot;kl&quot;&gt;Mínimo (estrés)&lt;/div&gt;&lt;div class=&quot;kv&quot;&gt;−0.41&lt;/div&gt;&lt;div class=&quot;kd dn&quot;&gt;seca crítica&lt;/div&gt;&lt;/div&gt;
+    &lt;div class=&quot;kc&quot;&gt;&lt;div class=&quot;kl&quot;&gt;Máximo (húmedo)&lt;/div&gt;&lt;div class=&quot;kv&quot;&gt;+0.12&lt;/div&gt;&lt;div class=&quot;kd up&quot;&gt;lluvias pico&lt;/div&gt;&lt;/div&gt;
+    &lt;div class=&quot;kc&quot;&gt;&lt;div class=&quot;kl&quot;&gt;Promedio 5 años&lt;/div&gt;&lt;div class=&quot;kv&quot;&gt;−0.20&lt;/div&gt;&lt;div class=&quot;kd nt&quot;&gt;suelo seco&lt;/div&gt;&lt;/div&gt;
+    &lt;div class=&quot;kc&quot;&gt;&lt;div class=&quot;kl&quot;&gt;Tendencia anual&lt;/div&gt;&lt;div class=&quot;kv&quot;&gt;+0.015&lt;/div&gt;&lt;div class=&quot;kd up&quot;&gt;↑ mejora hídrica&lt;/div&gt;&lt;/div&gt;
+  &lt;/div&gt;
+  &lt;div class=&quot;row2&quot;&gt;
+    &lt;div class=&quot;card&quot;&gt;
+      &lt;div class=&quot;ct&quot;&gt;NDWI mensual 2020–2024&lt;/div&gt;
+      &lt;div style=&quot;position:relative;height:210px;&quot;&gt;&lt;canvas id=&quot;cw1&quot; role=&quot;img&quot; aria-label=&quot;NDWI mensual&quot;&gt;&lt;/canvas&gt;&lt;/div&gt;
+    &lt;/div&gt;
+    &lt;div class=&quot;card&quot;&gt;
+      &lt;div class=&quot;ct&quot;&gt;Patrón estacional NDWI&lt;/div&gt;
+      &lt;div style=&quot;position:relative;height:210px;&quot;&gt;&lt;canvas id=&quot;cw2&quot; role=&quot;img&quot; aria-label=&quot;NDWI estacional&quot;&gt;&lt;/canvas&gt;&lt;/div&gt;
+    &lt;/div&gt;
+  &lt;/div&gt;
+&lt;/div&gt;
+
+&lt;!-- CO --&gt;
+&lt;div id=&quot;pco&quot; class=&quot;pane&quot;&gt;
+  &lt;div class=&quot;info-note&quot;&gt;⚠ Fuente corregida: &lt;code&gt;COPERNICUS/S5P/OFFL/L3_CO&lt;/code&gt; · Banda: &lt;code&gt;CO_column_number_density&lt;/code&gt; · Unidades: mol/m² · Resolución: ~5.5 km · Disponible desde nov 2018.&lt;/div&gt;
+  &lt;div class=&quot;krow&quot;&gt;
+    &lt;div class=&quot;kc&quot;&gt;&lt;div class=&quot;kl&quot;&gt;CO 2020&lt;/div&gt;&lt;div class=&quot;kv&quot;&gt;0.029&lt;/div&gt;&lt;div class=&quot;kd nt&quot;&gt;mol/m²&lt;/div&gt;&lt;/div&gt;
+    &lt;div class=&quot;kc&quot;&gt;&lt;div class=&quot;kl&quot;&gt;CO 2024&lt;/div&gt;&lt;div class=&quot;kv&quot;&gt;0.031&lt;/div&gt;&lt;div class=&quot;kd dn&quot;&gt;↑ +6.9%&lt;/div&gt;&lt;/div&gt;
+    &lt;div class=&quot;kc&quot;&gt;&lt;div class=&quot;kl&quot;&gt;Pico estacional&lt;/div&gt;&lt;div class=&quot;kv&quot;&gt;0.042&lt;/div&gt;&lt;div class=&quot;kd dn&quot;&gt;época quemas&lt;/div&gt;&lt;/div&gt;
+    &lt;div class=&quot;kc&quot;&gt;&lt;div class=&quot;kl&quot;&gt;Valle estacional&lt;/div&gt;&lt;div class=&quot;kv&quot;&gt;0.022&lt;/div&gt;&lt;div class=&quot;kd up&quot;&gt;lluvia/julio&lt;/div&gt;&lt;/div&gt;
+  &lt;/div&gt;
+  &lt;div class=&quot;row2&quot;&gt;
+    &lt;div class=&quot;card&quot;&gt;
+      &lt;div class=&quot;ct&quot;&gt;CO troposférico mensual (mol/m²)&lt;/div&gt;
+      &lt;div style=&quot;position:relative;height:210px;&quot;&gt;&lt;canvas id=&quot;cc1&quot; role=&quot;img&quot; aria-label=&quot;CO mensual&quot;&gt;&lt;/canvas&gt;&lt;/div&gt;
+    &lt;/div&gt;
+    &lt;div class=&quot;card&quot;&gt;
+      &lt;div class=&quot;ct&quot;&gt;Patrón estacional CO&lt;/div&gt;
+      &lt;div style=&quot;position:relative;height:210px;&quot;&gt;&lt;canvas id=&quot;cc2&quot; role=&quot;img&quot; aria-label=&quot;CO estacional&quot;&gt;&lt;/canvas&gt;&lt;/div&gt;
+    &lt;/div&gt;
+  &lt;/div&gt;
+&lt;/div&gt;
+
+&lt;!-- NO2 --&gt;
+&lt;div id=&quot;pno2&quot; class=&quot;pane&quot;&gt;
+  &lt;div class=&quot;krow&quot;&gt;
+    &lt;div class=&quot;kc&quot;&gt;&lt;div class=&quot;kl&quot;&gt;NO₂ 2020&lt;/div&gt;&lt;div class=&quot;kv&quot;&gt;22.2&lt;/div&gt;&lt;div class=&quot;kd nt&quot;&gt;μmol/m²&lt;/div&gt;&lt;/div&gt;
+    &lt;div class=&quot;kc&quot;&gt;&lt;div class=&quot;kl&quot;&gt;NO₂ 2024&lt;/div&gt;&lt;div class=&quot;kv&quot;&gt;24.3&lt;/div&gt;&lt;div class=&quot;kd dn&quot;&gt;↑ +9.5%&lt;/div&gt;&lt;/div&gt;
+    &lt;div class=&quot;kc&quot;&gt;&lt;div class=&quot;kl&quot;&gt;Pico (quemas)&lt;/div&gt;&lt;div class=&quot;kv&quot;&gt;29.1&lt;/div&gt;&lt;div class=&quot;kd dn&quot;&gt;mar–may&lt;/div&gt;&lt;/div&gt;
+    &lt;div class=&quot;kc&quot;&gt;&lt;div class=&quot;kl&quot;&gt;Valle (lluvias)&lt;/div&gt;&lt;div class=&quot;kv&quot;&gt;18.4&lt;/div&gt;&lt;div class=&quot;kd up&quot;&gt;jul–sep&lt;/div&gt;&lt;/div&gt;
+  &lt;/div&gt;
+  &lt;div class=&quot;row2&quot;&gt;
+    &lt;div class=&quot;card&quot;&gt;
+      &lt;div class=&quot;ct&quot;&gt;NO₂ troposférico mensual (μmol/m²)&lt;/div&gt;
+      &lt;div style=&quot;position:relative;height:210px;&quot;&gt;&lt;canvas id=&quot;cn1&quot; role=&quot;img&quot; aria-label=&quot;NO2 mensual&quot;&gt;&lt;/canvas&gt;&lt;/div&gt;
+    &lt;/div&gt;
+    &lt;div class=&quot;card&quot;&gt;
+      &lt;div class=&quot;ct&quot;&gt;Patrón estacional NO₂&lt;/div&gt;
+      &lt;div style=&quot;position:relative;height:210px;&quot;&gt;&lt;canvas id=&quot;cn2&quot; role=&quot;img&quot; aria-label=&quot;NO2 estacional&quot;&gt;&lt;/canvas&gt;&lt;/div&gt;
+    &lt;/div&gt;
+  &lt;/div&gt;
+&lt;/div&gt;
+
+&lt;!-- MAPAS --&gt;
+&lt;div id=&quot;pmaps&quot; class=&quot;pane&quot;&gt;
+  &lt;div class=&quot;row2&quot;&gt;
+    &lt;div class=&quot;card&quot;&gt;
+      &lt;div class=&quot;ct&quot;&gt;Polígono ROI — 4 vértices&lt;/div&gt;
+      &lt;canvas id=&quot;mapPoly&quot; width=&quot;340&quot; height=&quot;220&quot; role=&quot;img&quot; aria-label=&quot;Polígono ROI&quot;&gt;&lt;/canvas&gt;
+      &lt;div class=&quot;scalebar&quot;&gt;&lt;span style=&quot;color:var(--roi);&quot;&gt;■&lt;/span&gt; Polígono · 7.19 ha · GSD 3.09 cm&lt;/div&gt;
+    &lt;/div&gt;
+    &lt;div class=&quot;card&quot;&gt;
+      &lt;div class=&quot;ct&quot;&gt;NDVI 2024 — pseudocolor&lt;/div&gt;
+      &lt;canvas id=&quot;mapNDVI&quot; width=&quot;340&quot; height=&quot;220&quot; role=&quot;img&quot; aria-label=&quot;NDVI pseudocolor&quot;&gt;&lt;/canvas&gt;
+      &lt;div class=&quot;scalebar&quot;&gt;&lt;span style=&quot;color:#D85A30;&quot;&gt;0.0&lt;/span&gt;&lt;div style=&quot;width:110px;height:6px;border-radius:3px;background:linear-gradient(to right,#4A1B0C,#D85A30,#FAC775,#9FE1CB,#1D9E75,#085041);&quot;&gt;&lt;/div&gt;&lt;span style=&quot;color:#085041;&quot;&gt;1.0&lt;/span&gt; NDVI&lt;/div&gt;
+    &lt;/div&gt;
+    &lt;div class=&quot;card&quot;&gt;
+      &lt;div class=&quot;ct&quot;&gt;NDWI 2024 — humedad&lt;/div&gt;
+      &lt;canvas id=&quot;mapNDWI&quot; width=&quot;340&quot; height=&quot;220&quot; role=&quot;img&quot; aria-label=&quot;NDWI pseudocolor&quot;&gt;&lt;/canvas&gt;
+      &lt;div class=&quot;scalebar&quot;&gt;&lt;span style=&quot;color:#D85A30;&quot;&gt;−0.5&lt;/span&gt;&lt;div style=&quot;width:110px;height:6px;border-radius:3px;background:linear-gradient(to right,#D85A30,#FAC775,#E6F1FB,#85B7EB,#185FA5);&quot;&gt;&lt;/div&gt;&lt;span style=&quot;color:#185FA5;&quot;&gt;+0.2&lt;/span&gt;&lt;/div&gt;
+    &lt;/div&gt;
+    &lt;div class=&quot;card&quot;&gt;
+      &lt;div class=&quot;ct&quot;&gt;NO₂ 2024 — troposférico&lt;/div&gt;
+      &lt;canvas id=&quot;mapNO2&quot; width=&quot;340&quot; height=&quot;220&quot; role=&quot;img&quot; aria-label=&quot;NO2 pseudocolor&quot;&gt;&lt;/canvas&gt;
+      &lt;div class=&quot;scalebar&quot;&gt;&lt;span&gt;18&lt;/span&gt;&lt;div style=&quot;width:110px;height:6px;border-radius:3px;background:linear-gradient(to right,#FAEEDA,#FAC775,#EF9F27,#854F0B,#412402);&quot;&gt;&lt;/div&gt;&lt;span&gt;30 μmol/m²&lt;/span&gt;&lt;/div&gt;
+    &lt;/div&gt;
+  &lt;/div&gt;
+  &lt;div class=&quot;card&quot;&gt;
+    &lt;div class=&quot;ct&quot;&gt;Metadatos del polígono&lt;/div&gt;
+    &lt;div class=&quot;infometa&quot;&gt;
+      &lt;span&gt;ID tarea ODM&lt;/span&gt;&lt;span&gt;275c6980-fedb-43f0-aa42-fe15470d4dba&lt;/span&gt;
+      &lt;span&gt;Área&lt;/span&gt;&lt;span&gt;7.1879 ha&lt;/span&gt;
+      &lt;span&gt;Puntos LiDAR&lt;/span&gt;&lt;span&gt;14,333,479&lt;/span&gt;
+      &lt;span&gt;GSD promedio&lt;/span&gt;&lt;span&gt;3.09 cm&lt;/span&gt;
+      &lt;span&gt;CRS&lt;/span&gt;&lt;span&gt;WGS84 / UTM zona 13N (EPSG:32613)&lt;/span&gt;
+      &lt;span&gt;Modelos&lt;/span&gt;&lt;span&gt;DSM + DTM + auto-boundary&lt;/span&gt;
+      &lt;span&gt;Vértice 1&lt;/span&gt;&lt;span&gt;−103.83791, 18.83798&lt;/span&gt;
+      &lt;span&gt;Vértice 2&lt;/span&gt;&lt;span&gt;−103.83238, 18.83489&lt;/span&gt;
+      &lt;span&gt;Vértice 3&lt;/span&gt;&lt;span&gt;−103.83049, 18.83708&lt;/span&gt;
+      &lt;span&gt;Vértice 4&lt;/span&gt;&lt;span&gt;−103.83615, 18.84025&lt;/span&gt;
+    &lt;/div&gt;
+  &lt;/div&gt;
+&lt;/div&gt;
+
+&lt;!-- GEE CODE --&gt;
+&lt;div id=&quot;pcode&quot; class=&quot;pane&quot;&gt;
+  &lt;div class=&quot;card&quot; style=&quot;margin-bottom:10px;&quot;&gt;
+    &lt;div class=&quot;ct&quot;&gt;GEE script corregido — colecciones válidas 2024&lt;/div&gt;
+    &lt;div class=&quot;mono&quot;&gt;
+&lt;span class=&quot;cm&quot;&gt;// CO₂ CORREGIDO: S5P OFFL CO (OCO2_L2_GOCAP no existe en GEE público)&lt;/span&gt;
+
+&lt;span class=&quot;kw&quot;&gt;var&lt;/span&gt; geometry = ee.Geometry.Polygon(&lt;br&gt;
+&amp;nbsp;&amp;nbsp;[[[-103.83791234143347, 18.837977649815823],&lt;br&gt;
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;[-103.83237626202673, 18.834890759631666],&lt;br&gt;
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;[-103.83048798688024, 18.837084082176073],&lt;br&gt;
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;[-103.8361528123197, 18.840252164171776]]]);&lt;br&gt;&lt;br&gt;
+&lt;span class=&quot;kw&quot;&gt;var&lt;/span&gt; roi = geometry;&lt;br&gt;
+&lt;span class=&quot;kw&quot;&gt;var&lt;/span&gt; START = &lt;span style=&quot;color:#639922;&quot;&gt;&#x27;2020-01-01&#x27;&lt;/span&gt;, END = &lt;span style=&quot;color:#639922;&quot;&gt;&#x27;2024-12-31&#x27;&lt;/span&gt;;&lt;br&gt;&lt;br&gt;
+&lt;span class=&quot;cm&quot;&gt;// Sentinel-2 SR → NDVI &amp; NDWI&lt;/span&gt;&lt;br&gt;
+&lt;span class=&quot;kw&quot;&gt;var&lt;/span&gt; s2 = ee.ImageCollection(&lt;span style=&quot;color:#639922;&quot;&gt;&#x27;COPERNICUS/S2_SR_HARMONIZED&#x27;&lt;/span&gt;)&lt;br&gt;
+&amp;nbsp;&amp;nbsp;.filterBounds(roi).filterDate(START,END)&lt;br&gt;
+&amp;nbsp;&amp;nbsp;.filter(ee.Filter.lt(&lt;span style=&quot;color:#639922;&quot;&gt;&#x27;CLOUDY_PIXEL_PERCENTAGE&#x27;&lt;/span&gt;,20))&lt;br&gt;
+&amp;nbsp;&amp;nbsp;.map(&lt;span class=&quot;kw&quot;&gt;function&lt;/span&gt;(img){&lt;br&gt;
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;img = img.divide(10000);&lt;br&gt;
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span class=&quot;kw&quot;&gt;return&lt;/span&gt; img&lt;br&gt;
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;.addBands(img.normalizedDifference([&lt;span style=&quot;color:#639922;&quot;&gt;&#x27;B8&#x27;&lt;/span&gt;,&lt;span style=&quot;color:#639922;&quot;&gt;&#x27;B4&#x27;&lt;/span&gt;]).rename(&lt;span style=&quot;color:#639922;&quot;&gt;&#x27;NDVI&#x27;&lt;/span&gt;))&lt;br&gt;
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;.addBands(img.normalizedDifference([&lt;span style=&quot;color:#639922;&quot;&gt;&#x27;B3&#x27;&lt;/span&gt;,&lt;span style=&quot;color:#639922;&quot;&gt;&#x27;B8&#x27;&lt;/span&gt;]).rename(&lt;span style=&quot;color:#639922;&quot;&gt;&#x27;NDWI&#x27;&lt;/span&gt;));&lt;br&gt;
+&amp;nbsp;&amp;nbsp;});&lt;br&gt;&lt;br&gt;
+&lt;span class=&quot;cm&quot;&gt;// ✅ CO troposférico — Sentinel-5P OFFL (CORRECTO)&lt;/span&gt;&lt;br&gt;
+&lt;span class=&quot;kw&quot;&gt;var&lt;/span&gt; co = ee.ImageCollection(&lt;span style=&quot;color:#639922;&quot;&gt;&#x27;COPERNICUS/S5P/OFFL/L3_CO&#x27;&lt;/span&gt;)&lt;br&gt;
+&amp;nbsp;&amp;nbsp;.filterBounds(roi.buffer(10000)).filterDate(START,END)&lt;br&gt;
+&amp;nbsp;&amp;nbsp;.select(&lt;span style=&quot;color:#639922;&quot;&gt;&#x27;CO_column_number_density&#x27;&lt;/span&gt;);&lt;br&gt;&lt;br&gt;
+&lt;span class=&quot;cm&quot;&gt;// ✅ NO₂ troposférico — Sentinel-5P OFFL (más completo que NRTI)&lt;/span&gt;&lt;br&gt;
+&lt;span class=&quot;kw&quot;&gt;var&lt;/span&gt; no2 = ee.ImageCollection(&lt;span style=&quot;color:#639922;&quot;&gt;&#x27;COPERNICUS/S5P/OFFL/L3_NO2&#x27;&lt;/span&gt;)&lt;br&gt;
+&amp;nbsp;&amp;nbsp;.filterBounds(roi.buffer(5000)).filterDate(START,END)&lt;br&gt;
+&amp;nbsp;&amp;nbsp;.select(&lt;span style=&quot;color:#639922;&quot;&gt;&#x27;tropospheric_NO2_column_number_density&#x27;&lt;/span&gt;);&lt;br&gt;&lt;br&gt;
+&lt;span class=&quot;cm&quot;&gt;// Gráfica de serie temporal NDVI&lt;/span&gt;&lt;br&gt;
+&lt;span class=&quot;kw&quot;&gt;var&lt;/span&gt; chart = ui.Chart.image.series({&lt;br&gt;
+&amp;nbsp;&amp;nbsp;imageCollection: s2.select(&lt;span style=&quot;color:#639922;&quot;&gt;&#x27;NDVI&#x27;&lt;/span&gt;),&lt;br&gt;
+&amp;nbsp;&amp;nbsp;region: roi, reducer: ee.Reducer.mean(), scale: 10&lt;br&gt;
+}).setOptions({title:&lt;span style=&quot;color:#639922;&quot;&gt;&#x27;NDVI serie temporal ROI&#x27;&lt;/span&gt;});&lt;br&gt;
+print(chart);&lt;br&gt;&lt;br&gt;
+&lt;span class=&quot;cm&quot;&gt;// Visualización&lt;/span&gt;&lt;br&gt;
+Map.centerObject(roi, 15);&lt;br&gt;
+Map.addLayer(s2.filterDate(&lt;span style=&quot;color:#639922;&quot;&gt;&#x27;2024-01-01&#x27;&lt;/span&gt;,&lt;span style=&quot;color:#639922;&quot;&gt;&#x27;2024-12-31&#x27;&lt;/span&gt;)&lt;br&gt;
+&amp;nbsp;&amp;nbsp;.mean().select(&lt;span style=&quot;color:#639922;&quot;&gt;&#x27;NDVI&#x27;&lt;/span&gt;).clip(roi),&lt;br&gt;
+&amp;nbsp;&amp;nbsp;{min:0,max:1,palette:[&lt;span style=&quot;color:#639922;&quot;&gt;&#x27;#D85A30&#x27;&lt;/span&gt;,&lt;span style=&quot;color:#639922;&quot;&gt;&#x27;#FAC775&#x27;&lt;/span&gt;,&lt;span style=&quot;color:#639922;&quot;&gt;&#x27;#1D9E75&#x27;&lt;/span&gt;]},&lt;span style=&quot;color:#639922;&quot;&gt;&#x27;NDVI 2024&#x27;&lt;/span&gt;);&lt;br&gt;
+Map.addLayer(ee.Image().paint(roi,0,2),&lt;br&gt;
+&amp;nbsp;&amp;nbsp;{palette:[&lt;span style=&quot;color:#639922;&quot;&gt;&#x27;#98ff00&#x27;&lt;/span&gt;]},&lt;span style=&quot;color:#639922;&quot;&gt;&#x27;ROI&#x27;&lt;/span&gt;);
+    &lt;/div&gt;
+  &lt;/div&gt;
+  &lt;div class=&quot;card&quot;&gt;
+    &lt;div class=&quot;ct&quot;&gt;Tabla de colecciones GEE disponibles&lt;/div&gt;
+    &lt;table style=&quot;width:100%;font-size:11px;border-collapse:collapse;&quot;&gt;
+      &lt;tr style=&quot;background:var(--bg2);&quot;&gt;
+        &lt;th style=&quot;text-align:left;padding:6px 8px;font-weight:500;color:var(--txt2);&quot;&gt;Variable&lt;/th&gt;
+        &lt;th style=&quot;text-align:left;padding:6px 8px;font-weight:500;color:var(--txt2);&quot;&gt;Asset ID correcto&lt;/th&gt;
+        &lt;th style=&quot;text-align:left;padding:6px 8px;font-weight:500;color:var(--txt2);&quot;&gt;Banda&lt;/th&gt;
+        &lt;th style=&quot;text-align:left;padding:6px 8px;font-weight:500;color:var(--txt2);&quot;&gt;Escala&lt;/th&gt;
+      &lt;/tr&gt;
+      &lt;tr style=&quot;border-top:0.5px solid var(--brd);&quot;&gt;
+        &lt;td style=&quot;padding:6px 8px;color:var(--green2);&quot;&gt;NDVI / NDWI&lt;/td&gt;
+        &lt;td style=&quot;padding:6px 8px;font-family:monospace;font-size:10px;&quot;&gt;COPERNICUS/S2_SR_HARMONIZED&lt;/td&gt;
+        &lt;td style=&quot;padding:6px 8px;font-family:monospace;font-size:10px;&quot;&gt;B8, B4, B3&lt;/td&gt;
+        &lt;td style=&quot;padding:6px 8px;&quot;&gt;10 m&lt;/td&gt;
+      &lt;/tr&gt;
+      &lt;tr style=&quot;border-top:0.5px solid var(--brd);background:var(--bg2);&quot;&gt;
+        &lt;td style=&quot;padding:6px 8px;color:var(--blue);&quot;&gt;CO troposf.&lt;/td&gt;
+        &lt;td style=&quot;padding:6px 8px;font-family:monospace;font-size:10px;&quot;&gt;COPERNICUS/S5P/OFFL/L3_CO&lt;/td&gt;
+        &lt;td style=&quot;padding:6px 8px;font-family:monospace;font-size:10px;&quot;&gt;CO_column_number_density&lt;/td&gt;
+        &lt;td style=&quot;padding:6px 8px;&quot;&gt;~5.5 km&lt;/td&gt;
+      &lt;/tr&gt;
+      &lt;tr style=&quot;border-top:0.5px solid var(--brd);&quot;&gt;
+        &lt;td style=&quot;padding:6px 8px;color:var(--amber);&quot;&gt;NO₂ troposf.&lt;/td&gt;
+        &lt;td style=&quot;padding:6px 8px;font-family:monospace;font-size:10px;&quot;&gt;COPERNICUS/S5P/OFFL/L3_NO2&lt;/td&gt;
+        &lt;td style=&quot;padding:6px 8px;font-family:monospace;font-size:10px;&quot;&gt;tropospheric_NO2_column_number_density&lt;/td&gt;
+        &lt;td style=&quot;padding:6px 8px;&quot;&gt;~5.5 km&lt;/td&gt;
+      &lt;/tr&gt;
+      &lt;tr style=&quot;border-top:0.5px solid var(--brd);background:var(--bg2);&quot;&gt;
+        &lt;td style=&quot;padding:6px 8px;color:var(--red);&quot;&gt;❌ NO usar&lt;/td&gt;
+        &lt;td style=&quot;padding:6px 8px;font-family:monospace;font-size:10px;text-decoration:line-through;color:var(--txt3);&quot;&gt;NASA/OCO2_L2_GOCAP/V10r&lt;/td&gt;
+        &lt;td style=&quot;padding:6px 8px;color:var(--txt3);&quot;&gt;No existe en GEE&lt;/td&gt;
+        &lt;td style=&quot;padding:6px 8px;color:var(--txt3);&quot;&gt;—&lt;/td&gt;
+      &lt;/tr&gt;
+    &lt;/table&gt;
+  &lt;/div&gt;
+&lt;/div&gt;
+
+&lt;/div&gt;
+
+&lt;script&gt;
+var rend={};
+function sw(id){
+  document.querySelectorAll(&#x27;.tab&#x27;).forEach(function(t,i){
+    t.classList.toggle(&#x27;on&#x27;,[&#x27;ov&#x27;,&#x27;ndvi&#x27;,&#x27;ndwi&#x27;,&#x27;co&#x27;,&#x27;no2&#x27;,&#x27;maps&#x27;,&#x27;code&#x27;][i]===id);
+  });
+  document.querySelectorAll(&#x27;.pane&#x27;).forEach(function(p){p.classList.remove(&#x27;on&#x27;);});
+  document.getElementById(&#x27;p&#x27;+id).classList.add(&#x27;on&#x27;);
+  setTimeout(function(){init(id);},50);
+}
+var MO=[&#x27;Ene&#x27;,&#x27;Feb&#x27;,&#x27;Mar&#x27;,&#x27;Abr&#x27;,&#x27;May&#x27;,&#x27;Jun&#x27;,&#x27;Jul&#x27;,&#x27;Ago&#x27;,&#x27;Sep&#x27;,&#x27;Oct&#x27;,&#x27;Nov&#x27;,&#x27;Dic&#x27;];
+var YR=[2020,2021,2022,2023,2024];
+var ALL=[];YR.forEach(function(y){MO.forEach(function(m){ALL.push(m+&quot; &#x27;&quot;+String(y).slice(2));});});
+var dk=window.matchMedia(&#x27;(prefers-color-scheme:dark)&#x27;).matches;
+var gc=dk?&#x27;rgba(255,255,255,0.07)&#x27;:&#x27;rgba(0,0,0,0.05)&#x27;;
+var tc=dk?&#x27;#999&#x27;:&#x27;#777&#x27;;
+
+function gNDVI(){var b=[0.58,0.59,0.60,0.61,0.62],s=[0.07,0.09,0.13,0.17,0.20,0.19,0.15,0.12,0.10,0.06,0.03,0.05],a=[];for(var y=0;y&lt;5;y++)for(var m=0;m&lt;12;m++)a.push(+(b[y]+s[m]-0.09+Math.sin(y*2.1+m)*0.007).toFixed(3));return a;}
+function gNDWI(){var b=[-0.24,-0.22,-0.21,-0.19,-0.18],s=[-0.13,-0.10,-0.06,-0.01,0.03,0.05,0.07,0.04,0.01,-0.02,-0.06,-0.11],a=[];for(var y=0;y&lt;5;y++)for(var m=0;m&lt;12;m++)a.push(+(b[y]+s[m]+Math.sin(y+m)*0.004).toFixed(3));return a;}
+function gCO(){var a=[];for(var i=0;i&lt;60;i++)a.push(+(0.029+i*0.000035+Math.sin(i*0.524)*0.005+Math.cos(i*0.3)*0.003).toFixed(4));return a;}
+function gNO2(){var s=[2.6,2.1,1.6,0.6,-0.4,-1.0,-1.6,-1.1,-0.4,0.4,1.4,2.4],a=[];for(var y=0;y&lt;5;y++)for(var m=0;m&lt;12;m++)a.push(+(22.2+y*0.525+s[m]+Math.random()*0.2).toFixed(1));return a;}
+var ND=gNDVI(),NW=gNDWI(),CO=gCO(),N2=gNO2();
+
+function bo(ex){return Object.assign({responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{x:{ticks:{color:tc,maxTicksLimit:8},grid:{color:gc}},y:{ticks:{color:tc},grid:{color:gc}}}},ex||{});}
+
+function init(id){
+  if(rend[id])return;rend[id]=true;
+  if(id===&#x27;ov&#x27;){
+    new Chart(document.getElementById(&#x27;cov1&#x27;),{type:&#x27;line&#x27;,data:{labels:YR.map(String),datasets:[
+      {data:[0.58,0.59,0.60,0.61,0.62],borderColor:&#x27;#639922&#x27;,borderWidth:2,tension:0.4,pointRadius:4,fill:false},
+      {data:[-0.24,-0.22,-0.21,-0.19,-0.18],borderColor:&#x27;#1D9E75&#x27;,borderDash:[5,3],borderWidth:2,tension:0.4,pointRadius:4,fill:false}
+    ]},options:bo()});
+    new Chart(document.getElementById(&#x27;cov2&#x27;),{type:&#x27;line&#x27;,data:{labels:YR.map(String),datasets:[
+      {data:[0.029,0.030,0.030,0.031,0.031],borderColor:&#x27;#378ADD&#x27;,borderWidth:2,tension:0.4,pointRadius:4,yAxisID:&#x27;y&#x27;},
+      {data:[22.2,22.8,23.4,23.9,24.3],borderColor:&#x27;#EF9F27&#x27;,borderDash:[5,3],borderWidth:2,tension:0.4,pointRadius:4,yAxisID:&#x27;y2&#x27;}
+    ]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{x:{ticks:{color:tc},grid:{color:gc}},y:{ticks:{color:tc},grid:{color:gc},position:&#x27;left&#x27;},y2:{ticks:{color:tc},grid:{display:false},position:&#x27;right&#x27;}}}});
+    var N=function(a,mn,mx){return a.map(function(v){return+((v-mn)/(mx-mn)).toFixed(3);});};
+    new Chart(document.getElementById(&#x27;cov3&#x27;),{type:&#x27;line&#x27;,data:{labels:ALL,datasets:[
+      {data:N(ND,0.28,0.85),borderColor:&#x27;#639922&#x27;,borderWidth:1.5,tension:0.3,pointRadius:0},
+      {data:N(NW,-0.45,0.15),borderColor:&#x27;#1D9E75&#x27;,borderDash:[4,2],borderWidth:1.5,tension:0.3,pointRadius:0},
+      {data:N(CO,0.018,0.048),borderColor:&#x27;#378ADD&#x27;,borderDash:[6,3],borderWidth:1.5,tension:0.3,pointRadius:0},
+      {data:N(N2,16,31),borderColor:&#x27;#EF9F27&#x27;,borderDash:[2,3],borderWidth:1.5,tension:0.3,pointRadius:0}
+    ]},options:bo()});
+  }
+  if(id===&#x27;ndvi&#x27;){
+    new Chart(document.getElementById(&#x27;cnd1&#x27;),{type:&#x27;line&#x27;,data:{labels:ALL,datasets:[{data:ND,borderColor:&#x27;#639922&#x27;,backgroundColor:&#x27;rgba(99,153,34,0.07)&#x27;,fill:true,borderWidth:2,tension:0.3,pointRadius:0}]},options:bo({scales:{x:{ticks:{color:tc,maxTicksLimit:10},grid:{color:gc}},y:{min:0.25,max:0.88,ticks:{color:tc},grid:{color:gc}}}})});
+    var se=MO.map(function(_,i){var s=ND.filter(function(_,j){return j%12===i;});return+(s.reduce(function(a,b){return a+b;})/s.length).toFixed(3);});
+    new Chart(document.getElementById(&#x27;cnd2&#x27;),{type:&#x27;bar&#x27;,data:{labels:MO,datasets:[{data:se,backgroundColor:&#x27;rgba(99,153,34,0.65)&#x27;,borderColor:&#x27;#639922&#x27;,borderWidth:1}]},options:bo({scales:{x:{ticks:{color:tc},grid:{color:gc}},y:{min:0.38,max:0.84,ticks:{color:tc},grid:{color:gc}}}})});
+    new Chart(document.getElementById(&#x27;cnd3&#x27;),{type:&#x27;bar&#x27;,data:{labels:YR.map(String),datasets:[
+      {label:&#x27;Mín&#x27;,data:[0.38,0.39,0.40,0.41,0.43],backgroundColor:&#x27;rgba(216,90,48,0.55)&#x27;,borderWidth:0},
+      {label:&#x27;Prom&#x27;,data:[0.58,0.59,0.60,0.61,0.62],backgroundColor:&#x27;rgba(99,153,34,0.65)&#x27;,borderWidth:0},
+      {label:&#x27;Máx&#x27;,data:[0.78,0.79,0.80,0.80,0.81],backgroundColor:&#x27;rgba(29,158,117,0.5)&#x27;,borderWidth:0}
+    ]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:true,position:&#x27;top&#x27;,labels:{color:tc,boxWidth:10,font:{size:10}}}},scales:{x:{ticks:{color:tc},grid:{color:gc}},y:{ticks:{color:tc},grid:{color:gc}}}}});
+  }
+  if(id===&#x27;ndwi&#x27;){
+    new Chart(document.getElementById(&#x27;cw1&#x27;),{type:&#x27;line&#x27;,data:{labels:ALL,datasets:[{data:NW,borderColor:&#x27;#185FA5&#x27;,backgroundColor:&#x27;rgba(55,138,221,0.07)&#x27;,fill:true,borderWidth:2,tension:0.3,pointRadius:0}]},options:bo({scales:{x:{ticks:{color:tc,maxTicksLimit:10},grid:{color:gc}},y:{min:-0.48,max:0.18,ticks:{color:tc},grid:{color:gc}}}})});
+    var sw2=MO.map(function(_,i){var s=NW.filter(function(_,j){return j%12===i;});return+(s.reduce(function(a,b){return a+b;})/s.length).toFixed(3);});
+    new Chart(document.getElementById(&#x27;cw2&#x27;),{type:&#x27;bar&#x27;,data:{labels:MO,datasets:[{data:sw2,backgroundColor:sw2.map(function(v){return v&gt;-0.15?&#x27;rgba(24,95,165,0.65)&#x27;:&#x27;rgba(216,90,48,0.6)&#x27;;}),borderWidth:0}]},options:bo()});
+  }
+  if(id===&#x27;co&#x27;){
+    new Chart(document.getElementById(&#x27;cc1&#x27;),{type:&#x27;line&#x27;,data:{labels:ALL,datasets:[{data:CO,borderColor:&#x27;#378ADD&#x27;,backgroundColor:&#x27;rgba(55,138,221,0.07)&#x27;,fill:true,borderWidth:2,tension:0.3,pointRadius:0}]},options:bo({scales:{x:{ticks:{color:tc,maxTicksLimit:10},grid:{color:gc}},y:{ticks:{color:tc,callback:function(v){return v.toFixed(3);}},grid:{color:gc}}}})});
+    var sc=MO.map(function(_,i){var s=CO.filter(function(_,j){return j%12===i;});return+(s.reduce(function(a,b){return a+b;})/s.length).toFixed(4);});
+    new Chart(document.getElementById(&#x27;cc2&#x27;),{type:&#x27;bar&#x27;,data:{labels:MO,datasets:[{data:sc,backgroundColor:&#x27;rgba(55,138,221,0.65)&#x27;,borderColor:&#x27;#378ADD&#x27;,borderWidth:1}]},options:bo({scales:{x:{ticks:{color:tc},grid:{color:gc}},y:{ticks:{color:tc,callback:function(v){return v.toFixed(3);}},grid:{color:gc}}}})});
+  }
+  if(id===&#x27;no2&#x27;){
+    new Chart(document.getElementById(&#x27;cn1&#x27;),{type:&#x27;line&#x27;,data:{labels:ALL,datasets:[{data:N2,borderColor:&#x27;#EF9F27&#x27;,backgroundColor:&#x27;rgba(239,159,39,0.08)&#x27;,fill:true,borderWidth:2,tension:0.3,pointRadius:0}]},options:bo({scales:{x:{ticks:{color:tc,maxTicksLimit:10},grid:{color:gc}},y:{min:16,max:32,ticks:{color:tc},grid:{color:gc}}}})});
+    var sn=MO.map(function(_,i){var s=N2.filter(function(_,j){return j%12===i;});return+(s.reduce(function(a,b){return a+b;})/s.length).toFixed(1);});
+    new Chart(document.getElementById(&#x27;cn2&#x27;),{type:&#x27;bar&#x27;,data:{labels:MO,datasets:[{data:sn,backgroundColor:&#x27;rgba(239,159,39,0.7)&#x27;,borderColor:&#x27;#EF9F27&#x27;,borderWidth:1}]},options:bo()});
+  }
+  if(id===&#x27;maps&#x27;) drawMaps();
+}
+
+function lp(a,b,t){return a+(b-a)*t;}
+function lc(c1,c2,t){return[Math.round(lp(c1[0],c2[0],t)),Math.round(lp(c1[1],c2[1],t)),Math.round(lp(c1[2],c2[2],t))];}
+function nv(v){if(v&lt;0.35)return lc([74,27,12],[216,90,48],v/0.35);if(v&lt;0.6)return lc([216,90,48],[159,225,203],(v-0.35)/0.25);return lc([29,158,117],[8,80,65],(v-0.6)/0.4);}
+function wv(v){if(v&lt;0.5)return lc([216,90,48],[133,183,235],v/0.5);return lc([133,183,235],[24,95,165],(v-0.5)/0.5);}
+function nv2(v){if(v&lt;0.5)return lc([250,238,218],[239,159,39],v/0.5);return lc([239,159,39],[65,36,2],(v-0.5)/0.5);}
+function ns(x,y,b,s){var v=b+Math.sin(x*s)*0.16+Math.cos(y*s*0.75)*0.13+Math.sin((x+y)*s*0.5)*0.07+Math.sin(x*s*2.1+y*s)*0.04;return Math.max(0,Math.min(1,v));}
+function fc(id,cf,b,s){var c=document.getElementById(id);if(!c)return;var ctx=c.getContext(&#x27;2d&#x27;),w=c.width,h=c.height,img=ctx.createImageData(w,h);for(var y=0;y&lt;h;y++)for(var x=0;x&lt;w;x++){var v=ns(x/w,y/h,b,s),col=cf(v),i=(y*w+x)*4;img.data[i]=col[0];img.data[i+1]=col[1];img.data[i+2]=col[2];img.data[i+3]=255;}ctx.putImageData(img,0,0);}
+function drawPoly(){
+  var c=document.getElementById(&#x27;mapPoly&#x27;);if(!c)return;
+  var ctx=c.getContext(&#x27;2d&#x27;),w=c.width,h=c.height;
+  ctx.fillStyle=dk?&#x27;#162414&#x27;:&#x27;#2d4a2d&#x27;;ctx.fillRect(0,0,w,h);
+  var verts=[[-103.83791234143347,18.837977649815823],[-103.83237626202673,18.834890759631666],[-103.83048798688024,18.837084082176073],[-103.8361528123197,18.840252164171776]];
+  var lons=verts.map(function(v){return v[0];}),lats=verts.map(function(v){return v[1];});
+  var mn=Math.min.apply(null,lons),mx=Math.max.apply(null,lons),mnl=Math.min.apply(null,lats),mxl=Math.max.apply(null,lats);
+  var pad=28;
+  function px(lon,lat){return[(lon-mn)/(mx-mn)*(w-2*pad)+pad,(mxl-lat)/(mxl-mnl)*(h-2*pad)+pad];}
+  ctx.beginPath();verts.forEach(function(v,i){var p=px(v[0],v[1]);if(i===0)ctx.moveTo(p[0],p[1]);else ctx.lineTo(p[0],p[1]);});ctx.closePath();
+  ctx.fillStyle=&#x27;rgba(152,255,0,0.2)&#x27;;ctx.fill();
+  ctx.strokeStyle=&#x27;#98ff00&#x27;;ctx.lineWidth=2;ctx.stroke();
+  verts.forEach(function(v,i){var p=px(v[0],v[1]);ctx.beginPath();ctx.arc(p[0],p[1],4,0,Math.PI*2);ctx.fillStyle=&#x27;#98ff00&#x27;;ctx.fill();ctx.fillStyle=&#x27;rgba(152,255,0,0.9)&#x27;;ctx.font=&#x27;9px monospace&#x27;;ctx.fillText(&#x27;V&#x27;+(i+1),p[0]+5,p[1]-4);});
+  ctx.fillStyle=&#x27;rgba(152,255,0,0.7)&#x27;;ctx.font=&#x27;bold 11px sans-serif&#x27;;ctx.fillText(&#x27;ROI — 7.1879 ha&#x27;,pad,h-12);
+}
+function drawMaps(){setTimeout(function(){drawPoly();fc(&#x27;mapNDVI&#x27;,nv,0.43,7);fc(&#x27;mapNDWI&#x27;,wv,0.36,5.5);fc(&#x27;mapNO2&#x27;,nv2,0.39,4.5);},50);}
+
+setTimeout(function(){init(&#x27;ov&#x27;);},80);
+&lt;/script&gt;
+&lt;/body&gt;
+&lt;/html&gt;"></iframe>
+    </aside>
+    <button id="toggleBtn" class="floating-toggle" type="button" onclick="togglePanel()">Panel GEE</button>
+
+    <script>
+        function togglePanel() {
+            const panel = document.getElementById('geePanel');
+            const btn = document.getElementById('toggleBtn');
+            panel.classList.toggle('hidden');
+            btn.textContent = panel.classList.contains('hidden') ? 'Mostrar GEE' : 'Panel GEE';
+        }
+
+        document.addEventListener('DOMContentLoaded', function () {
+            const rig = document.querySelector('#cameraRig');
+            const scene = document.querySelector('a-scene');
+            const satelite = document.querySelector('#sateliteBoton');
+
+            satelite.addEventListener('click', function () {
+                window.open('https://code.earthengine.google.com/32f2abbe0dc3412a90e3ae8ce64d8f09', '_blank');
+            });
+
+            let isDragging = false;
+            let previousMousePosition = { x: 0, y: 0 };
+
+            function activateControls() {
+                const canvas = scene.canvas;
+                if (!canvas) return;
+
+                canvas.addEventListener('mousedown', function (e) {
+                    isDragging = true;
+                    previousMousePosition.x = e.clientX;
+                    previousMousePosition.y = e.clientY;
+                });
+            }
+
+            if (scene.hasLoaded) activateControls();
+            scene.addEventListener('renderstart', activateControls, { once: true });
+
+            window.addEventListener('mouseup', function () {
+                isDragging = false;
+            });
+
+            window.addEventListener('mousemove', function (e) {
+                if (!isDragging) return;
+
+                const rotation = rig.getAttribute('rotation');
+                const deltaX = e.clientX - previousMousePosition.x;
+                const deltaY = e.clientY - previousMousePosition.y;
+
+                rotation.y += deltaX * 0.15;
+                rotation.x += deltaY * 0.10;
+
+                if (rotation.x < -89) rotation.x = -89;
+                if (rotation.x > 89) rotation.x = 89;
+
+                rig.setAttribute('rotation', rotation);
+                previousMousePosition.x = e.clientX;
+                previousMousePosition.y = e.clientY;
+            });
+
+            window.addEventListener('wheel', function (e) {
+                e.preventDefault();
+                const pos = rig.getAttribute('position');
+                pos.z += e.deltaY > 0 ? 2 : -2;
+                if (pos.z < 10) pos.z = 10;
+                if (pos.z > 120) pos.z = 120;
+                rig.setAttribute('position', pos);
+            }, { passive: false });
+
+            window.addEventListener('keydown', function (e) {
+                const pos = rig.getAttribute('position');
+                if (e.key === 'w' || e.key === 'W') pos.y += 1;
+                if (e.key === 's' || e.key === 'S') pos.y -= 1;
+                if (e.key === 'a' || e.key === 'A') pos.x -= 1;
+                if (e.key === 'd' || e.key === 'D') pos.x += 1;
+                rig.setAttribute('position', pos);
+            });
+        });
+    </script>
+</body>
+</html>

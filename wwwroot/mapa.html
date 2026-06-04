@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>Mapa de Alertas de Inundación y Cultivos</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <style>
+    html, body { margin: 0; height: 100%; font-family: Arial, sans-serif; background: #f2f4f7; }
+    .app { display: grid; grid-template-columns: 410px 1fr; height: 100vh; width: 100%; }
+    .sidebar { background: #ffffff; padding: 16px; overflow-y: auto; box-shadow: 4px 0 18px rgba(0,0,0,0.20); z-index: 5; }
+    .map-panel { position: relative; height: 100vh; }
+    #map { width: 100%; height: 100%; }
+    .header { background: linear-gradient(135deg,#006b3a,#0b8c55); color: white; padding: 14px; border-radius: 16px; text-align: center; margin-bottom: 14px; }
+    .header h2 { margin: 0; font-size: 21px; }
+    .header small { opacity: 0.92; }
+    .card { background: white; border-radius: 14px; padding: 12px; margin-bottom: 12px; box-shadow: 0 3px 12px rgba(0,0,0,0.12); }
+    input, select, textarea, button { width: 100%; margin-top: 8px; padding: 11px; border-radius: 10px; border: 1px solid #ccc; box-sizing: border-box; font-size: 14px; }
+    textarea { min-height: 76px; resize: vertical; }
+    button { border: none; color: white; font-weight: bold; cursor: pointer; background: #007a3d; }
+    .btn-red { background: #c62828; }
+    .btn-dark { background: #333; }
+    .btn-blue { background: #0b63c9; }
+    .status { position: absolute; left: 14px; bottom: 14px; background: white; padding: 12px; border-radius: 14px; z-index: 10; box-shadow: 0 3px 14px rgba(0,0,0,0.25); font-size: 13px; min-width: 280px; }
+    .alerta-marker { width: 42px; height: 42px; border-radius: 50%; background: #d50000; color: white; border: 3px solid white; display: flex; align-items: center; justify-content: center; font-size: 25px; font-weight: bold; box-shadow: 0 0 18px rgba(213,0,0,0.9); }
+    .inundacion-marker { width: 44px; height: 44px; border-radius: 50%; background: #006ce0; color: white; border: 3px solid white; display: flex; align-items: center; justify-content: center; font-size: 24px; font-weight: bold; box-shadow: 0 0 20px rgba(0,108,224,0.9); }
+    .cultivo-marker { width: 42px; height: 42px; border-radius: 50%; background: #f6a400; color: white; border: 3px solid white; display: flex; align-items: center; justify-content: center; font-size: 23px; font-weight: bold; box-shadow: 0 0 18px rgba(246,164,0,0.9); }
+    .seguridad-marker { width: 42px; height: 42px; border-radius: 50%; background: #7b1fa2; color: white; border: 3px solid white; display: flex; align-items: center; justify-content: center; font-size: 23px; font-weight: bold; box-shadow: 0 0 18px rgba(123,31,162,0.9); }
+    .usuario-marker { width: 28px; height: 28px; border-radius: 50%; background: white; border: 6px solid #007a3d; box-shadow: 0 0 18px rgba(0,122,61,0.9); }
+    .item-alerta { border-bottom: 1px solid #ddd; padding: 8px 0; font-size: 13px; }
+    .chiprow { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+    .chip { background:#f1f5f4; color:#315142; border-radius:999px; padding:5px 8px; font-size:12px; }
+    .back { display:inline-block; color:#fff; background:#16324f; padding:9px 12px; border-radius:10px; text-decoration:none; font-weight:bold; margin-top:10px; }
+    .street-card { border: 2px solid rgba(11,99,201,0.18); background: #f7fbff; }
+    .street-state { margin-top: 8px; padding: 9px; border-radius: 10px; background: #ffffff; color: #24517a; font-size: 12px; border: 1px solid rgba(11,99,201,0.14); }
+    .btn-street { background: #0b63c9; }
+    .btn-green2 { background: #0b8c55; }
+
+    @media (max-width: 850px) {
+      .app { grid-template-columns: 1fr; grid-template-rows: 52vh 48vh; }
+      .map-panel { order: 1; height: 52vh; }
+      .sidebar { order: 2; height: 48vh; border-radius: 18px 18px 0 0; }
+      .status { top: 10px; left: 10px; right: 10px; bottom: auto; min-width: auto; }
+      .header h2 { font-size: 18px; }
+    }
+  </style>
+</head>
+<body>
+<div class="app">
+  <div class="sidebar">
+    <div class="header">
+      <h2>Alertas de Inundación y Cultivos</h2>
+      <small>Google Maps · GPS · incidencias · Street View · seguridad rural</small>
+      <a class="back" href="index.html">← Volver al modelo 3D / VR</a>
+    </div>
+
+    <div class="card">
+      <input id="buscador" type="text" placeholder="Buscar predio, vía, vereda o lugar">
+      <select id="tipoAlerta">
+        <option value="Inundación">Inundación</option>
+        <option value="Encharcamiento">Encharcamiento</option>
+        <option value="Cambio en cultivo">Cambio en cultivo</option>
+        <option value="Bajo vigor vegetal">Bajo vigor vegetal</option>
+        <option value="Zona de drenaje crítica">Zona de drenaje crítica</option>
+        <option value="Riesgo de erosión">Riesgo de erosión</option>
+        <option value="Incidencia de seguridad">Incidencia de seguridad</option>
+        <option value="Ingreso no autorizado">Ingreso no autorizado</option>
+        <option value="Daño en infraestructura">Daño en infraestructura</option>
+      </select>
+      <select id="nivelRiesgo">
+        <option value="Alto">Riesgo alto</option>
+        <option value="Medio">Riesgo medio</option>
+        <option value="Bajo">Riesgo bajo</option>
+      </select>
+      <textarea id="descripcion" placeholder="Describe la alerta, cambio observado en el cultivo o situación de seguridad"></textarea>
+      <button class="btn-red" onclick="guardarAlerta()">🚨 Guardar incidencia</button>
+      <button class="btn-blue" onclick="centrarEnUsuario()">📍 Centrar ubicación actual</button>
+      <button class="btn-dark" onclick="borrarAlertas()">🗑️ Borrar incidencias</button>
+    </div>
+
+    <div class="card street-card">
+      <strong>📍 Incidencia desde Street View / Muñeco amarillo</strong>
+      <p style="font-size:13px;color:#52616b;line-height:1.4;margin:8px 0 4px;">
+        Arrastra el muñeco amarillo de Google Maps sobre una vía o zona disponible. Cuando se abra Street View, la incidencia tomará esa ubicación.
+      </p>
+      <button class="btn-street" onclick="usarPosicionStreetView()">👁️ Tomar punto desde Street View</button>
+      <button class="btn-green2" onclick="guardarAlertaDesdeStreetView()">💾 Guardar incidencia Street View</button>
+      <div id="streetEstado" class="street-state">Street View no está activo. Arrastra el muñeco amarillo o usa el control de Street View.</div>
+    </div>
+
+    <div class="card">
+      <strong>Capas sugeridas</strong>
+      <div class="chiprow">
+        <span class="chip">🌊 Inundación</span>
+        <span class="chip">🌱 Cultivo</span>
+        <span class="chip">🛡️ Seguridad</span>
+        <span class="chip">🚜 Infraestructura</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <strong>Incidencias registradas</strong>
+      <div id="listaAlertas"></div>
+    </div>
+  </div>
+
+  <div class="map-panel">
+    <div id="map"></div>
+    <div class="status">
+      <h4 style="margin:0;color:#007a3d;">📍 Ubicación en tiempo real</h4>
+      <div style="margin-top:8px;"><strong>Lat:</strong> <span id="latitud">Cargando...</span></div>
+      <div><strong>Lng:</strong> <span id="longitud">Cargando...</span></div>
+      <div style="margin-top:5px;"><strong>Estado:</strong> <span id="estado">Esperando GPS...</span></div>
+      <div style="margin-top:5px;"><strong>Punto alerta:</strong> <span id="puntoSel">Haz clic en el mapa</span></div>
+    </div>
+  </div>
+</div>
+
+<script>
+  let map, infoWindow, marcadorUsuario, marcadorAlerta, watchId = null;
+  let panorama = null;
+  let gpsActivo = false, mapaCentradoInicialmente = false;
+  let marcadoresGuardados = [];
+
+  let ubicacionUsuario = { lat: 4.72964463666696, lng: -74.11221985362847 };
+  let puntoAlerta = { lat: 4.72964463666696, lng: -74.11221985362847 };
+
+  async function initMap() {
+    const { Map } = await google.maps.importLibrary("maps");
+    const { AdvancedMarkerElement } = await google.maps.importLibrary("marker");
+    const { Autocomplete } = await google.maps.importLibrary("places");
+
+    map = new Map(document.getElementById("map"), {
+      center: ubicacionUsuario,
+      zoom: 19,
+      tilt: 67.5,
+      heading: 35,
+      mapId: "DEMO_MAP_ID",
+      mapTypeId: "hybrid",
+      mapTypeControl: true,
+      mapTypeControlOptions: {
+        style: google.maps.MapTypeControlStyle.HORIZONTAL_BAR,
+        position: google.maps.ControlPosition.TOP_RIGHT,
+        mapTypeIds: ["roadmap", "satellite", "hybrid", "terrain"]
+      },
+      zoomControl: true,
+      streetViewControl: true,
+      fullscreenControl: true,
+      rotateControl: true,
+      scaleControl: true
+    });
+
+    panorama = map.getStreetView();
+    panorama.setOptions({
+      addressControl: true,
+      linksControl: true,
+      panControl: true,
+      enableCloseButton: true,
+      motionTracking: false
+    });
+
+    panorama.addListener("visible_changed", function() {
+      if (panorama.getVisible()) {
+        usarPosicionStreetView(false);
+        document.getElementById("streetEstado").innerText = "Street View activo. Puedes guardar la incidencia desde la posición actual del muñeco amarillo.";
+      } else {
+        document.getElementById("streetEstado").innerText = "Street View cerrado. Puedes volver a arrastrar el muñeco amarillo para seleccionar otra zona.";
+      }
+    });
+
+    panorama.addListener("position_changed", function() {
+      if (panorama.getVisible()) usarPosicionStreetView(false);
+    });
+
+    panorama.addListener("pov_changed", function() {
+      if (!panorama.getVisible()) return;
+      const pov = panorama.getPov();
+      const estado = document.getElementById("streetEstado");
+      if (estado) estado.innerText = "Street View activo · Rumbo: " + Math.round(pov.heading) + "° · Inclinación: " + Math.round(pov.pitch) + "°. Puedes guardar la incidencia.";
+    });
+
+    infoWindow = new google.maps.InfoWindow();
+
+    marcadorUsuario = new AdvancedMarkerElement({
+      map: map,
+      position: ubicacionUsuario,
+      title: "Ubicación real del dispositivo",
+      content: crearIconoUsuario()
+    });
+
+    marcadorAlerta = new AdvancedMarkerElement({
+      map: map,
+      position: puntoAlerta,
+      title: "Punto para nueva incidencia",
+      content: crearIconoPorTipo("Inundación")
+    });
+
+    map.addListener("click", function(event) {
+      puntoAlerta = { lat: event.latLng.lat(), lng: event.latLng.lng() };
+      marcadorAlerta.position = puntoAlerta;
+      marcadorAlerta.content = crearIconoPorTipo(document.getElementById("tipoAlerta").value);
+      actualizarPuntoSeleccionado();
+      mostrarInfoPuntoAlerta();
+    });
+
+    document.getElementById("tipoAlerta").addEventListener("change", function() {
+      marcadorAlerta.content = crearIconoPorTipo(this.value);
+      mostrarInfoPuntoAlerta();
+    });
+
+    const autocomplete = new Autocomplete(document.getElementById("buscador"));
+    autocomplete.addListener("place_changed", function() {
+      const place = autocomplete.getPlace();
+      if (!place.geometry || !place.geometry.location) { alert("No se encontró la ubicación."); return; }
+      puntoAlerta = { lat: place.geometry.location.lat(), lng: place.geometry.location.lng() };
+      map.setCenter(puntoAlerta); map.setZoom(19); map.setTilt(67.5); map.setHeading(35);
+      marcadorAlerta.position = puntoAlerta;
+      actualizarPuntoSeleccionado(); mostrarInfoPuntoAlerta();
+    });
+
+    actualizarPanelUbicacion(); actualizarPuntoSeleccionado(); cargarAlertasGuardadas(); activarGPS();
+  }
+
+  function activarGPS() {
+    if (!navigator.geolocation) { document.getElementById("estado").innerText = "Este navegador no soporta GPS."; return; }
+    if (gpsActivo) { document.getElementById("estado").innerText = "GPS ya está activo."; return; }
+    document.getElementById("estado").innerText = "Solicitando permiso de ubicación...";
+    watchId = navigator.geolocation.watchPosition(
+      function(position) {
+        gpsActivo = true;
+        ubicacionUsuario = { lat: position.coords.latitude, lng: position.coords.longitude };
+        marcadorUsuario.position = ubicacionUsuario;
+        actualizarPanelUbicacion();
+        document.getElementById("estado").innerText = "GPS activo en tiempo real.";
+        if (!mapaCentradoInicialmente) { centrarEnUsuario(); mapaCentradoInicialmente = true; }
+      },
+      function(error) {
+        let mensaje = "Error de GPS.";
+        if (error.code === 1) mensaje = "Permiso de ubicación denegado.";
+        if (error.code === 2) mensaje = "Ubicación no disponible.";
+        if (error.code === 3) mensaje = "Tiempo de espera agotado.";
+        document.getElementById("estado").innerText = mensaje;
+      },
+      { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 }
+    );
+  }
+
+  function centrarEnUsuario() {
+    if (!map) return;
+    map.panTo(ubicacionUsuario); map.setZoom(19); map.setTilt(67.5); map.setHeading(35);
+  }
+
+  function actualizarPanelUbicacion() {
+    document.getElementById("latitud").innerText = ubicacionUsuario.lat.toFixed(12);
+    document.getElementById("longitud").innerText = ubicacionUsuario.lng.toFixed(12);
+  }
+
+  function actualizarPuntoSeleccionado() {
+    document.getElementById("puntoSel").innerText = puntoAlerta.lat.toFixed(6) + ", " + puntoAlerta.lng.toFixed(6);
+  }
+
+  function crearIconoUsuario() { const div = document.createElement("div"); div.className = "usuario-marker"; return div; }
+
+  function crearIconoPorTipo(tipo) {
+    const div = document.createElement("div");
+    if (tipo.includes("Inundación") || tipo.includes("Encharcamiento") || tipo.includes("drenaje")) { div.className = "inundacion-marker"; div.innerHTML = "≈"; }
+    else if (tipo.includes("cultivo") || tipo.includes("vigor") || tipo.includes("erosión")) { div.className = "cultivo-marker"; div.innerHTML = "🌱"; }
+    else if (tipo.includes("seguridad") || tipo.includes("Ingreso")) { div.className = "seguridad-marker"; div.innerHTML = "!"; }
+    else { div.className = "alerta-marker"; div.innerHTML = "!"; }
+    return div;
+  }
+
+  function mostrarInfoPuntoAlerta() {
+    const tipo = document.getElementById("tipoAlerta").value;
+    const riesgo = document.getElementById("nivelRiesgo").value;
+    infoWindow.setContent(`<strong>Punto seleccionado</strong><br>Tipo: ${tipo}<br>Riesgo: ${riesgo}<br>Latitud: ${puntoAlerta.lat}<br>Longitud: ${puntoAlerta.lng}<br><small>Este punto será guardado como incidencia.</small>`);
+    infoWindow.setPosition(puntoAlerta); infoWindow.open(map);
+  }
+
+  function usarPosicionStreetView(mostrarMensaje = true) {
+    if (!panorama || !panorama.getVisible()) {
+      if (mostrarMensaje) alert("Primero arrastra el muñeco amarillo de Google Maps para activar Street View.");
+      return false;
+    }
+
+    const pos = panorama.getPosition();
+    if (!pos) {
+      if (mostrarMensaje) alert("Street View aún no tiene una posición válida.");
+      return false;
+    }
+
+    puntoAlerta = { lat: pos.lat(), lng: pos.lng() };
+    marcadorAlerta.position = puntoAlerta;
+    marcadorAlerta.content = crearIconoPorTipo(document.getElementById("tipoAlerta").value);
+    actualizarPuntoSeleccionado();
+
+    const pov = panorama.getPov();
+    const estado = document.getElementById("streetEstado");
+    if (estado) {
+      estado.innerText = "Punto tomado desde Street View: " + puntoAlerta.lat.toFixed(6) + ", " + puntoAlerta.lng.toFixed(6) + " · Rumbo " + Math.round(pov.heading) + "°";
+    }
+
+    infoWindow.setContent(`<strong>Punto desde Street View</strong><br>Tipo: ${document.getElementById("tipoAlerta").value}<br>Latitud: ${puntoAlerta.lat}<br>Longitud: ${puntoAlerta.lng}<br><small>Ubicación tomada del muñeco amarillo / Street View.</small>`);
+    infoWindow.setPosition(puntoAlerta);
+    infoWindow.open(map);
+
+    if (mostrarMensaje) alert("Punto tomado desde Street View. Ahora puedes guardar la incidencia.");
+    return true;
+  }
+
+  async function guardarAlertaDesdeStreetView() {
+    const ok = usarPosicionStreetView(false);
+    if (!ok) {
+      alert("Primero activa Street View arrastrando el muñeco amarillo al mapa.");
+      return;
+    }
+    await guardarAlerta("Street View / muñeco amarillo");
+  }
+
+  async function guardarAlerta(origen = "Mapa") {
+    const tipo = document.getElementById("tipoAlerta").value;
+    const nivel = document.getElementById("nivelRiesgo").value;
+    const descripcion = document.getElementById("descripcion").value.trim();
+    let rumbo = null, inclinacion = null;
+    if (panorama && panorama.getVisible()) {
+      const pov = panorama.getPov();
+      rumbo = Math.round(pov.heading);
+      inclinacion = Math.round(pov.pitch);
+    }
+    const alerta = {
+      tipo,
+      nivel,
+      descripcion: descripcion || "Sin descripción",
+      lat: puntoAlerta.lat,
+      lng: puntoAlerta.lng,
+      fecha: new Date().toLocaleString(),
+      origen,
+      rumbo,
+      inclinacion
+    };
+    const alertas = JSON.parse(localStorage.getItem("alertasCultivoInundacion")) || [];
+    alertas.push(alerta);
+    localStorage.setItem("alertasCultivoInundacion", JSON.stringify(alertas));
+    await agregarMarcadorGuardado(alerta); mostrarListaAlertas(); document.getElementById("descripcion").value = "";
+    alert("Incidencia guardada correctamente.");
+  }
+
+  async function agregarMarcadorGuardado(alerta) {
+    const { AdvancedMarkerElement } = await google.maps.importLibrary("marker");
+    const marcador = new AdvancedMarkerElement({ map, position: { lat: alerta.lat, lng: alerta.lng }, title: alerta.tipo, content: crearIconoPorTipo(alerta.tipo) });
+    marcadoresGuardados.push(marcador);
+    marcador.addListener("click", function() {
+      infoWindow.setContent(`<strong>Incidencia guardada</strong><br>Tipo: ${alerta.tipo}<br>Nivel: ${alerta.nivel}<br>Descripción: ${alerta.descripcion}<br>Fecha: ${alerta.fecha}<br>Origen: ${alerta.origen || 'Mapa'}<br>${alerta.rumbo !== null && alerta.rumbo !== undefined ? 'Rumbo Street View: ' + alerta.rumbo + '°<br>' : ''}Latitud: ${alerta.lat}<br>Longitud: ${alerta.lng}`);
+      infoWindow.setPosition({ lat: alerta.lat, lng: alerta.lng }); infoWindow.open(map);
+    });
+  }
+
+  function cargarAlertasGuardadas() {
+    const alertas = JSON.parse(localStorage.getItem("alertasCultivoInundacion")) || [];
+    alertas.forEach(agregarMarcadorGuardado); mostrarListaAlertas();
+  }
+
+  function mostrarListaAlertas() {
+    const contenedor = document.getElementById("listaAlertas");
+    const alertas = JSON.parse(localStorage.getItem("alertasCultivoInundacion")) || [];
+    if (alertas.length === 0) { contenedor.innerHTML = "<p>No hay incidencias guardadas.</p>"; return; }
+    contenedor.innerHTML = "";
+    alertas.forEach(function(alerta, index) {
+      contenedor.innerHTML += `<div class="item-alerta"><strong>${index + 1}. ${alerta.tipo}</strong> · <b>${alerta.nivel}</b><br>${alerta.descripcion}<br><small>${alerta.fecha} · ${alerta.origen || 'Mapa'}</small><br><small>${alerta.lat.toFixed(6)}, ${alerta.lng.toFixed(6)}${alerta.rumbo !== null && alerta.rumbo !== undefined ? ' · rumbo ' + alerta.rumbo + '°' : ''}</small></div>`;
+    });
+  }
+
+  function borrarAlertas() {
+    if (confirm("¿Deseas borrar todas las incidencias?")) { localStorage.removeItem("alertasCultivoInundacion"); location.reload(); }
+  }
+</script>
+<script async src="https://maps.googleapis.com/maps/api/js?key=AIzaSyAn_Ob-mGaxbpIetQvFoIGggt4UqxzXQjg&callback=initMap&v=weekly&libraries=places,marker"></script>
+</body>
+</html>

@@ -1,0 +1,618 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Vista Drone VR + Panel de Mapas</title>
+    <script src="https://aframe.io/releases/1.7.0/aframe.min.js"></script>
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            overflow: hidden;
+            font-family: Arial, sans-serif;
+            background: #eef3f6;
+        }
+
+        .top-panel {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            right: 660px;
+            z-index: 30;
+            background: rgba(255,255,255,0.94);
+            padding: 10px 14px;
+            border-radius: 10px;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.16);
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 10px;
+            font-size: 14px;
+        }
+        .top-panel strong { color: #16324f; }
+        .top-panel a,
+        .top-panel button {
+            text-decoration: none;
+            color: #0b63c9;
+            font-weight: bold;
+            border: none;
+            background: transparent;
+            cursor: pointer;
+            font-size: 14px;
+            padding: 0;
+        }
+        .tag {
+            background: #eef5ff;
+            color: #24517a;
+            border: 1px solid rgba(11,99,201,0.16);
+            padding: 3px 8px;
+            border-radius: 999px;
+            font-size: 12px;
+        }
+
+        .data-panel {
+            position: absolute;
+            top: 0;
+            right: 0;
+            width: 650px;
+            height: 100vh;
+            z-index: 25;
+            background: rgba(255,255,255,0.98);
+            border-left: 1px solid rgba(0,0,0,0.14);
+            box-shadow: -10px 0 30px rgba(0,0,0,0.20);
+            display: flex;
+            flex-direction: column;
+            transition: transform .28s ease;
+        }
+        .data-panel.hidden { transform: translateX(100%); }
+        .panel-head {
+            min-height: 64px;
+            padding: 12px 14px;
+            border-bottom: 1px solid rgba(0,0,0,0.10);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            background: #ffffff;
+        }
+        .panel-title {
+            font-size: 15px;
+            line-height: 1.25;
+            color: #14324a;
+            font-weight: 700;
+        }
+        .panel-title span {
+            display: block;
+            font-size: 12px;
+            font-weight: 400;
+            color: #607080;
+            margin-top: 2px;
+        }
+        .panel-head button {
+            border: 1px solid rgba(11,99,201,0.22);
+            background: #f3f8ff;
+            color: #0b63c9;
+            padding: 7px 9px;
+            border-radius: 8px;
+            font-size: 12px;
+            font-weight: 700;
+            cursor: pointer;
+        }
+        .panel-body {
+            overflow-y: auto;
+            padding: 18px;
+            height: calc(100vh - 64px);
+        }
+        .floating-toggle {
+            position: absolute;
+            right: 652px;
+            top: 78px;
+            z-index: 35;
+            background: #ffffff;
+            color: #0b63c9;
+            border: 1px solid rgba(0,0,0,0.14);
+            border-radius: 10px 0 0 10px;
+            box-shadow: 0 6px 18px rgba(0,0,0,0.18);
+            padding: 9px 10px;
+            font-weight: 700;
+            cursor: pointer;
+        }
+        .data-panel.hidden + .floating-toggle { right: 8px; border-radius: 10px; }
+
+        .card {
+            background: #ffffff;
+            border: 1px solid rgba(0,0,0,0.10);
+            border-radius: 14px;
+            overflow: hidden;
+            margin-bottom: 14px;
+            box-shadow: 0 6px 18px rgba(0,0,0,0.08);
+        }
+        .card img {
+            display: block;
+            width: 100%;
+            height: 320px;
+            object-fit: cover;
+            background: #e7eef2;
+        }
+        .card-content { padding: 12px 13px 14px; }
+        .card h3 {
+            margin: 0 0 6px;
+            font-size: 15px;
+            color: #16324f;
+        }
+        .card p {
+            margin: 0;
+            color: #5b6670;
+            font-size: 13px;
+            line-height: 1.45;
+        }
+        .metrics {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+            margin-top: 10px;
+        }
+        .metric {
+            background: #f3f7f9;
+            border-radius: 10px;
+            padding: 9px;
+        }
+        .metric small {
+            display: block;
+            color: #6b7680;
+            font-size: 11px;
+            margin-bottom: 3px;
+        }
+        .metric b {
+            color: #17324f;
+            font-size: 17px;
+        }
+        .legend {
+            display: flex;
+            gap: 7px;
+            flex-wrap: wrap;
+            margin-top: 10px;
+            font-size: 11px;
+            color: #5b6670;
+        }
+        .legend span {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            background: #f5f8fa;
+            border-radius: 999px;
+            padding: 4px 7px;
+        }
+        .dot {
+            width: 9px;
+            height: 9px;
+            border-radius: 50%;
+            display: inline-block;
+        }
+        .note {
+            background: #f0f7ff;
+            border: 1px solid rgba(11,99,201,0.16);
+            color: #24517a;
+            border-radius: 12px;
+            padding: 11px 12px;
+            font-size: 12px;
+            line-height: 1.45;
+            margin-bottom: 14px;
+        }
+
+        .vr-note {
+            margin-top: 10px;
+            background: #eef8f1;
+            color: #22543d;
+            border: 1px solid rgba(34,84,61,0.15);
+            border-radius: 10px;
+            padding: 9px 10px;
+            font-size: 12px;
+            line-height: 1.4;
+        }
+
+        a-scene {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+        }
+
+        @media (max-width: 900px) {
+            .top-panel {
+                left: 8px;
+                right: 8px;
+                top: 8px;
+                padding: 8px 10px;
+                font-size: 13px;
+            }
+            .data-panel {
+                width: 100%;
+                height: 65vh;
+                top: auto;
+                bottom: 0;
+                border-left: 0;
+                border-top: 1px solid rgba(0,0,0,0.14);
+                transform: translateY(0);
+            }
+            .data-panel.hidden { transform: translateY(100%); }
+            .panel-body { height: calc(65vh - 64px); }
+            .floating-toggle {
+                right: 10px;
+                top: auto;
+                bottom: calc(65vh + 8px);
+                border-radius: 10px;
+            }
+            .data-panel.hidden + .floating-toggle {
+                right: 10px;
+                bottom: 10px;
+            }
+            .card img { height: 230px; }
+        }
+    </style>
+</head>
+<body>
+    <div class="top-panel">
+        <strong>Vista Drone 3D</strong>
+        <span class="tag">Terreno: modelo.glb</span>
+        <span class="tag">Drone: drone.glb</span>
+        <span class="tag">Panel de imágenes satelitales y drone</span>
+        <span class="tag">Meta Quest 3 / Panel VR visible</span>
+        <a href="index.html">Volver</a>
+    </div>
+
+    <a-scene background="color: #eef3f6" embedded renderer="antialias: true; colorManagement: true" shadow="type: pcfsoft" vr-mode-ui="enabled: true" webxr="optionalFeatures: hand-tracking, local-floor, bounded-floor">
+        <a-assets>
+            <a-asset-item id="terrenoModel" src="modelo.glb"></a-asset-item>
+            <a-asset-item id="droneModel" src="drone.glb"></a-asset-item>
+            <img id="imgVigor" src="vigor.png" crossorigin="anonymous">
+            <img id="imgDireccionFlujo" src="direccionflujo.png" crossorigin="anonymous">
+            <img id="imgAcumulacion" src="acumulacion.png" crossorigin="anonymous">
+        </a-assets>
+
+        <!-- Terreno/base 3D -->
+        <a-entity
+            id="terreno"
+            gltf-model="#terrenoModel"
+            position="0 0 0"
+            scale="1 1 1"
+            rotation="180 0 0"
+            shadow="receive: true">
+        </a-entity>
+
+        <!-- Drone visible sobre el modelo -->
+        <a-entity
+            id="droneBoton"
+            gltf-model="#droneModel"
+            position="0 8 -16"
+            scale="5.5 5.5 5.5"
+            rotation="0 -90 0"
+            class="clickable"
+            shadow="cast: true"
+            animation="property: position; from: 16 8 -18; to: -16 8 -18; dir: alternate; dur: 16000; loop: true; easing: linear">
+        </a-entity>
+
+        <a-text
+            value="Drone"
+            position="0 12 -18"
+            align="center"
+            color="#111"
+            width="18">
+        </a-text>
+
+
+
+        <!-- Controles Meta Quest 3 / manos WebXR -->
+        <a-entity
+            id="leftHand"
+            hand-controls="hand: left; handModelStyle: lowPoly; color: #6aa9ff"
+            laser-controls="hand: left"
+            raycaster="objects: .clickable, .vr-clickable; far: 80; showLine: true"
+            line="color: #0b63c9; opacity: 0.75">
+        </a-entity>
+
+        <a-entity
+            id="rightHand"
+            hand-controls="hand: right; handModelStyle: lowPoly; color: #6aa9ff"
+            laser-controls="hand: right"
+            raycaster="objects: .clickable, .vr-clickable; far: 80; showLine: true"
+            line="color: #0b63c9; opacity: 0.75">
+        </a-entity>
+
+        <a-text
+            value="En Meta Quest 3: activa Enter VR, apunta al drone con la mano/control y presiona gatillo para abrir el panel de mapas."
+            position="0 5 -8"
+            align="center"
+            color="#16324f"
+            width="22">
+        </a-text>
+
+        <!-- Luces -->
+        <a-light type="ambient" intensity="1.55"></a-light>
+        <a-light type="directional" position="10 20 10" intensity="2.0" castShadow="true"></a-light>
+
+        <!-- Cámara con rig, similar al ejemplo anterior -->
+        <a-entity id="cameraRig" position="0 16 50" rotation="-16 0 0">
+            <a-camera id="mainCamera" cursor="rayOrigin: mouse">
+                <!-- Panel VR: se muestra dentro de Meta Quest 3 porque los paneles HTML no se renderizan en WebXR -->
+                <a-entity id="vrMapPanel" visible="false" position="0 -0.08 -3.2" scale="0.78 0.78 0.78">
+                    <a-plane width="5.2" height="3.45" position="0 0 0" color="#ffffff" material="opacity: 0.94; transparent: true" class="vr-clickable"></a-plane>
+                    <a-plane width="5.32" height="3.58" position="0 0 -0.03" color="#16324f" material="opacity: 0.28; transparent: true"></a-plane>
+
+                    <a-text value="Panel VR de mapas drone" position="0 1.45 0.05" align="center" color="#16324f" width="4.8"></a-text>
+                    <a-text value="Vigor vegetal · Direccion de flujo · Acumulacion" position="0 1.25 0.05" align="center" color="#607080" width="4.4"></a-text>
+
+                    <a-entity class="vr-clickable" data-map="vigor" position="-1.65 0.25 0.08">
+                        <a-plane width="1.45" height="1.05" color="#e7eef2"></a-plane>
+                        <a-image src="#imgVigor" width="1.38" height="0.92" position="0 0.08 0.04"></a-image>
+                        <a-text value="Vigor vegetal" position="0 -0.6 0.05" align="center" color="#16324f" width="1.7"></a-text>
+                    </a-entity>
+
+                    <a-entity class="vr-clickable" data-map="flujo" position="0 0.25 0.08">
+                        <a-plane width="1.45" height="1.05" color="#e7eef2"></a-plane>
+                        <a-image src="#imgDireccionFlujo" width="1.38" height="0.92" position="0 0.08 0.04"></a-image>
+                        <a-text value="Direccion de flujo" position="0 -0.6 0.05" align="center" color="#16324f" width="1.7"></a-text>
+                    </a-entity>
+
+                    <a-entity class="vr-clickable" data-map="acumulacion" position="1.65 0.25 0.08">
+                        <a-plane width="1.45" height="1.05" color="#e7eef2"></a-plane>
+                        <a-image src="#imgAcumulacion" width="1.38" height="0.92" position="0 0.08 0.04"></a-image>
+                        <a-text value="Acumulacion" position="0 -0.6 0.05" align="center" color="#16324f" width="1.7"></a-text>
+                    </a-entity>
+
+                    <a-text value="Apunta con la mano o control. Gatillo sobre el drone muestra este panel." position="0 -1.35 0.05" align="center" color="#24517a" width="4.6"></a-text>
+                    <a-entity id="cerrarPanelVR" class="vr-clickable" position="2.32 1.42 0.09">
+                        <a-plane width="0.36" height="0.28" color="#f3f8ff"></a-plane>
+                        <a-text value="X" position="0 -0.045 0.05" align="center" color="#0b63c9" width="1.4"></a-text>
+                    </a-entity>
+                </a-entity>
+            </a-camera>
+        </a-entity>
+    </a-scene>
+
+    <aside id="dataPanel" class="data-panel" aria-label="Panel de imágenes de drone">
+        <div class="panel-head">
+            <div class="panel-title">Panel de análisis con drone<span>Vigor vegetal · Drenaje · Lectura agroambiental</span></div>
+            <button type="button" onclick="togglePanel()">Ocultar</button>
+        </div>
+        <div class="panel-body">
+            <div class="note">
+                Las imágenes se cargan desde archivos locales. Guarda el HTML en la misma carpeta donde están: <b>vigor.png</b>, <b>direccionflujo.png</b> y <b>acumulacion.png</b>.
+                <div class="vr-note"><b>Meta Quest 3:</b> abre este HTML desde el navegador del visor, toca <b>Enter VR</b> y usa las manos o controles para apuntar al drone. El panel lateral se conserva en navegador normal y, al entrar a VR, aparece una copia 3D del panel frente a la cámara.</div>
+            </div>
+
+            <div class="card">
+                <img src="vigor.png" alt="Mapa de vigor vegetal capturado con drone" onerror="this.onerror=null;this.src=placeholderVigor();">
+                <div class="card-content">
+                    <h3>Vigor vegetal</h3>
+                    <p>Lectura tipo NDVI/VARI para identificar sectores con mayor actividad fotosintética, estrés vegetal y zonas de manejo diferenciado.</p>
+                    <div class="legend">
+                        <span><i class="dot" style="background:#1f7a3a"></i>Alto</span>
+                        <span><i class="dot" style="background:#d6b24a"></i>Medio</span>
+                        <span><i class="dot" style="background:#c94b32"></i>Bajo</span>
+                    </div>
+                    <div class="metrics">
+                        <div class="metric"><small>Vigor alto</small><b>42%</b></div>
+                        <div class="metric"><small>Vigor bajo</small><b>18%</b></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card">
+                <img src="direccionflujo.png" alt="Zonas de drenaje identificadas con drone" onerror="this.onerror=null;this.src=placeholderDrenaje();">
+                <div class="card-content">
+                    <h3>Zonas de drenaje</h3>
+                    <p>Identificación visual de acumulación hídrica, escorrentía superficial y sectores que requieren manejo de drenaje o revisión en campo.</p>
+                    <div class="legend">
+                        <span><i class="dot" style="background:#185fa5"></i>Alta humedad</span>
+                        <span><i class="dot" style="background:#6bb6d6"></i>Flujo</span>
+                        <span><i class="dot" style="background:#a27a3d"></i>Suelo expuesto</span>
+                    </div>
+                    <div class="metrics">
+                        <div class="metric"><small>Zonas críticas</small><b>5</b></div>
+                        <div class="metric"><small>Prioridad</small><b>Media</b></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card">
+                <img src="acumulacion.png" alt="Mapa de acumulación de flujo generado para zonas de drenaje" onerror="this.onerror=null;this.src=placeholderOrto();">
+                <div class="card-content">
+                    <h3>Acumulación de flujo</h3>
+                    <p>Mapa de acumulación de flujo para identificar concentración de escorrentía, posibles canales preferentes y sectores críticos de drenaje.</p>
+                    <div class="metrics">
+                        <div class="metric"><small>Producto</small><b>RGB</b></div>
+                        <div class="metric"><small>Uso</small><b>Campo</b></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </aside>
+    <button id="toggleBtn" class="floating-toggle" type="button" onclick="togglePanel()">Panel</button>
+
+    <script>
+        function togglePanel() {
+            const panel = document.getElementById('dataPanel');
+            panel.classList.toggle('hidden');
+        }
+
+        function svgData(svg) {
+            return 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(svg);
+        }
+        function placeholderVigor() {
+            return svgData(`
+                <svg xmlns="http://www.w3.org/2000/svg" width="900" height="520" viewBox="0 0 900 520">
+                    <defs>
+                        <linearGradient id="g" x1="0" x2="1" y1="0" y2="1">
+                            <stop offset="0" stop-color="#124c2b"/>
+                            <stop offset="0.45" stop-color="#8ecf53"/>
+                            <stop offset="0.7" stop-color="#e5c45a"/>
+                            <stop offset="1" stop-color="#b63a2a"/>
+                        </linearGradient>
+                    </defs>
+                    <rect width="900" height="520" fill="#e8efe8"/>
+                    <path d="M0 420 C160 360 260 455 420 365 S690 250 900 330 L900 520 L0 520Z" fill="url(#g)"/>
+                    <path d="M0 180 C180 120 300 210 460 155 S720 70 900 150 L900 330 C720 250 600 320 420 365 S160 360 0 420Z" fill="#6fbf4a" opacity="0.85"/>
+                    <g opacity="0.25" stroke="#183" stroke-width="4">
+                        <path d="M70 100 L840 440"/><path d="M150 70 L880 390"/><path d="M20 260 L760 500"/>
+                    </g>
+                    <rect x="34" y="34" width="330" height="62" rx="14" fill="rgba(255,255,255,0.82)"/>
+                    <text x="55" y="72" font-family="Arial" font-size="28" font-weight="700" fill="#16324f">Vigor vegetal drone</text>
+                    <circle cx="770" cy="74" r="18" fill="#1f7a3a"/><circle cx="820" cy="74" r="18" fill="#d6b24a"/><circle cx="870" cy="74" r="18" fill="#c94b32"/>
+                </svg>`);
+        }
+        function placeholderDrenaje() {
+            return svgData(`
+                <svg xmlns="http://www.w3.org/2000/svg" width="900" height="520" viewBox="0 0 900 520">
+                    <rect width="900" height="520" fill="#eef1e8"/>
+                    <path d="M0 380 C160 330 320 390 470 300 S720 220 900 270 L900 520 L0 520Z" fill="#b59a6a"/>
+                    <path d="M30 80 C220 150 260 220 400 240 C570 265 590 160 850 120" stroke="#185fa5" stroke-width="24" fill="none" opacity="0.9"/>
+                    <path d="M120 245 C250 275 290 320 390 345 C520 378 630 360 790 430" stroke="#6bb6d6" stroke-width="14" fill="none" opacity="0.95"/>
+                    <path d="M210 125 C235 170 265 198 315 225" stroke="#6bb6d6" stroke-width="12" fill="none" opacity="0.85"/>
+                    <g fill="#1d6fa7" opacity="0.35">
+                        <ellipse cx="620" cy="210" rx="80" ry="34"/>
+                        <ellipse cx="370" cy="365" rx="70" ry="28"/>
+                        <ellipse cx="745" cy="430" rx="95" ry="32"/>
+                    </g>
+                    <rect x="34" y="34" width="340" height="62" rx="14" fill="rgba(255,255,255,0.84)"/>
+                    <text x="55" y="72" font-family="Arial" font-size="28" font-weight="700" fill="#16324f">Zonas de drenaje</text>
+                </svg>`);
+        }
+        function placeholderOrto() {
+            return svgData(`
+                <svg xmlns="http://www.w3.org/2000/svg" width="900" height="520" viewBox="0 0 900 520">
+                    <rect width="900" height="520" fill="#d8e4d0"/>
+                    <g opacity="0.9">
+                        <path d="M0 115 L900 40 L900 155 L0 235Z" fill="#bda989"/>
+                        <path d="M0 255 L900 170 L900 285 L0 380Z" fill="#8fb66a"/>
+                        <path d="M0 395 L900 310 L900 520 L0 520Z" fill="#6f9f58"/>
+                    </g>
+                    <g stroke="#ffffff" stroke-width="2" opacity="0.25">
+                        <path d="M60 0 L360 520"/><path d="M180 0 L480 520"/><path d="M300 0 L600 520"/><path d="M420 0 L720 520"/><path d="M540 0 L840 520"/>
+                    </g>
+                    <rect x="34" y="34" width="290" height="62" rx="14" fill="rgba(255,255,255,0.84)"/>
+                    <text x="55" y="72" font-family="Arial" font-size="28" font-weight="700" fill="#16324f">Ortofoto drone</text>
+                </svg>`);
+        }
+
+        document.addEventListener('DOMContentLoaded', function () {
+            const drone = document.querySelector('#droneBoton');
+            const rig = document.querySelector('#cameraRig');
+            const scene = document.querySelector('a-scene');
+
+            function abrirPanelMapas() {
+                document.getElementById('dataPanel').classList.remove('hidden');
+                const vrPanel = document.getElementById('vrMapPanel');
+                if (vrPanel) vrPanel.setAttribute('visible', true);
+            }
+
+            function cerrarPanelVR() {
+                const vrPanel = document.getElementById('vrMapPanel');
+                if (vrPanel) vrPanel.setAttribute('visible', false);
+            }
+
+            drone.addEventListener('click', abrirPanelMapas);
+            drone.addEventListener('mouseenter', function () {
+                drone.setAttribute('scale', '6.1 6.1 6.1');
+            });
+            drone.addEventListener('mouseleave', function () {
+                drone.setAttribute('scale', '5.5 5.5 5.5');
+            });
+
+            const leftHand = document.querySelector('#leftHand');
+            const rightHand = document.querySelector('#rightHand');
+            [leftHand, rightHand].forEach(function(hand) {
+                if (!hand) return;
+                hand.addEventListener('triggerdown', abrirPanelMapas);
+                hand.addEventListener('gripdown', abrirPanelMapas);
+            });
+
+            const cerrarVR = document.querySelector('#cerrarPanelVR');
+            if (cerrarVR) cerrarVR.addEventListener('click', cerrarPanelVR);
+
+            document.querySelectorAll('.vr-clickable').forEach(function(el) {
+                el.addEventListener('mouseenter', function () {
+                    const plane = el.querySelector('a-plane');
+                    if (plane) plane.setAttribute('color', '#dceeff');
+                });
+                el.addEventListener('mouseleave', function () {
+                    const plane = el.querySelector('a-plane');
+                    if (plane) plane.setAttribute('color', '#e7eef2');
+                });
+            });
+
+            scene.addEventListener('enter-vr', function () {
+                const vrPanel = document.getElementById('vrMapPanel');
+                if (vrPanel) vrPanel.setAttribute('visible', true);
+            });
+
+            scene.addEventListener('exit-vr', function () {
+                const vrPanel = document.getElementById('vrMapPanel');
+                if (vrPanel) vrPanel.setAttribute('visible', false);
+            });
+
+            let isDragging = false;
+            let previousMousePosition = { x: 0, y: 0 };
+
+            scene.addEventListener('loaded', function () {
+                const canvas = scene.canvas;
+
+                canvas.addEventListener('mousedown', function (e) {
+                    isDragging = true;
+                    previousMousePosition.x = e.clientX;
+                    previousMousePosition.y = e.clientY;
+                });
+            });
+
+            window.addEventListener('mouseup', function () {
+                isDragging = false;
+            });
+
+            window.addEventListener('mousemove', function (e) {
+                if (!isDragging) return;
+
+                const rotation = rig.getAttribute('rotation');
+                const deltaX = e.clientX - previousMousePosition.x;
+                const deltaY = e.clientY - previousMousePosition.y;
+
+                rotation.y += deltaX * 0.15;
+                rotation.x += deltaY * 0.10;
+
+                if (rotation.x < -89) rotation.x = -89;
+                if (rotation.x > 89) rotation.x = 89;
+
+                rig.setAttribute('rotation', rotation);
+
+                previousMousePosition.x = e.clientX;
+                previousMousePosition.y = e.clientY;
+            });
+
+            window.addEventListener('wheel', function (e) {
+                e.preventDefault();
+                const pos = rig.getAttribute('position');
+
+                if (e.deltaY > 0) pos.z += 2;
+                else pos.z -= 2;
+
+                if (pos.z < 10) pos.z = 10;
+                if (pos.z > 120) pos.z = 120;
+
+                rig.setAttribute('position', pos);
+            }, { passive: false });
+
+            window.addEventListener('keydown', function (e) {
+                const pos = rig.getAttribute('position');
+
+                if (e.key === 'w' || e.key === 'W') pos.y += 1;
+                if (e.key === 's' || e.key === 'S') pos.y -= 1;
+                if (e.key === 'a' || e.key === 'A') pos.x -= 1;
+                if (e.key === 'd' || e.key === 'D') pos.x += 1;
+
+                rig.setAttribute('position', pos);
+            });
+        });
+    </script>
+</body>
+</html>

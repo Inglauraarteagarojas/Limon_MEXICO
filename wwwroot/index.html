@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Modelo con Drone, Satélite, Sensor y Mapa</title>
+    <script src="https://aframe.io/releases/1.7.0/aframe.min.js"></script>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            font-family: Arial, sans-serif;
+        }
+
+        .info {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            z-index: 20;
+            background: rgba(255,255,255,0.92);
+            padding: 10px 14px;
+            border-radius: 8px;
+            font-size: 14px;
+            max-width: 620px;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.18);
+        }
+
+        .map-button {
+            position: absolute;
+            top: 86px;
+            left: 10px;
+            z-index: 25;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            background: #007a3d;
+            color: #fff;
+            border: none;
+            border-radius: 999px;
+            padding: 12px 18px;
+            font-size: 15px;
+            font-weight: bold;
+            cursor: pointer;
+            box-shadow: 0 8px 22px rgba(0,0,0,0.25);
+            text-decoration: none;
+        }
+
+        .map-button:hover { background: #005f30; }
+
+        .vr-note {
+            position: absolute;
+            left: 10px;
+            bottom: 10px;
+            z-index: 20;
+            background: rgba(255,255,255,0.90);
+            padding: 9px 12px;
+            border-radius: 10px;
+            font-size: 12px;
+            color: #12324a;
+            box-shadow: 0 6px 18px rgba(0,0,0,0.14);
+        }
+    </style>
+</head>
+<body>
+    <div class="info">
+        Arrastra con el mouse para mover la cámara. Usa la rueda para acercar o alejar. Haz clic sobre Drone, Sensor o Satélite. Usa el botón MAPA del panel superior para abrir alertas.
+    </div>
+
+    <a class="map-button" href="mapa.html" title="Abrir mapa de alertas de inundaciones y cultivo">🗺️ MAPA</a>
+    <div class="vr-note">Meta Quest 3: se mantiene la escena VR limpia, sin cuadro verde dentro del modelo.</div>
+
+    <a-scene background="color: #dfe7ea" renderer="antialias: true" shadow="type: pcfsoft" xr-mode-ui="enabled: true">
+        <a-assets>
+            <a-asset-item id="terrenoModel" src="modelo.glb"></a-asset-item>
+            <a-asset-item id="droneModel" src="drone.glb"></a-asset-item>
+            <a-asset-item id="sensorModel" src="sensor.glb"></a-asset-item>
+            <a-asset-item id="sateliteModel" src="satelite.glb"></a-asset-item>
+        </a-assets>
+
+        <!-- Terreno -->
+        <a-entity
+            gltf-model="#terrenoModel"
+            position="0 0 0"
+            scale="1 1 1"
+            rotation="180 0 0"
+            shadow="receive: true">
+        </a-entity>
+
+        <!-- Sensor -->
+        <a-entity
+            id="sensorBoton"
+            gltf-model="#sensorModel"
+            position="0 2 -18"
+            scale="8 8 8"
+            rotation="0 45 0"
+            class="clickable"
+            animation="property: rotation; to: 0 405 0; loop: true; dur: 15000; easing: linear">
+        </a-entity>
+
+        <a-text value="Sensor" position="0 6 -18" align="center" color="#111" width="20"></a-text>
+
+        <!-- Drone -->
+        <a-entity
+            id="droneBoton"
+            gltf-model="#droneModel"
+            position="18 8 -22"
+            scale="6 6 6"
+            rotation="0 -90 0"
+            class="clickable"
+            animation="property: position; from: 18 8 -22; to: -18 8 -22; dir: alternate; dur: 18000; loop: true; easing: linear">
+        </a-entity>
+
+        <a-text value="Drone" position="0 12 -22" align="center" color="#111" width="20"></a-text>
+
+        <!-- Satélite -->
+        <a-entity
+            id="sateliteBoton"
+            gltf-model="#sateliteModel"
+            position="-24 16 -28"
+            scale="10 10 10"
+            rotation="0 90 0"
+            class="clickable"
+            animation="property: position; from: -24 16 -28; to: 24 16 -28; dir: alternate; dur: 24000; loop: true; easing: linear">
+        </a-entity>
+
+        <a-text value="Satelite" position="0 21 -28" align="center" color="#111" width="24"></a-text>
+
+        <!-- Manos y controles para Meta Quest 3 -->
+        <a-entity id="leftHand" hand-controls="hand: left; handModelStyle: lowPoly; color: #15a36b"
+                  laser-controls="hand: left"
+                  raycaster="objects: .clickable; far: 80"
+                  line="color: #00ff99; opacity: 0.8"></a-entity>
+
+        <a-entity id="rightHand" hand-controls="hand: right; handModelStyle: lowPoly; color: #15a36b"
+                  laser-controls="hand: right"
+                  raycaster="objects: .clickable; far: 80"
+                  line="color: #00ff99; opacity: 0.8"></a-entity>
+
+        <!-- Luces -->
+        <a-light type="ambient" intensity="1.5"></a-light>
+        <a-light type="directional" position="10 20 10" intensity="1.8" castShadow="true"></a-light>
+
+        <!-- Rig de cámara -->
+        <a-entity id="cameraRig" position="0 18 52" rotation="-18 0 0">
+            <a-camera id="mainCamera" cursor="rayOrigin: mouse" raycaster="objects: .clickable"></a-camera>
+        </a-entity>
+    </a-scene>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            const drone = document.querySelector('#droneBoton');
+            const sensor = document.querySelector('#sensorBoton');
+            const satelite = document.querySelector('#sateliteBoton');
+            const rig = document.querySelector('#cameraRig');
+            const scene = document.querySelector('a-scene');
+
+            drone.addEventListener('click', function () { window.location.href = 'drone.html'; });
+            sensor.addEventListener('click', function () { window.location.href = 'sensor.html'; });
+            satelite.addEventListener('click', function () { window.location.href = 'satelite.html'; });
+
+            let isDragging = false;
+            let previousMousePosition = { x: 0, y: 0 };
+
+            scene.addEventListener('loaded', function () {
+                scene.canvas.addEventListener('mousedown', function (e) {
+                    isDragging = true;
+                    previousMousePosition.x = e.clientX;
+                    previousMousePosition.y = e.clientY;
+                });
+            });
+
+            window.addEventListener('mouseup', function () { isDragging = false; });
+
+            window.addEventListener('mousemove', function (e) {
+                if (!isDragging) return;
+                const rotation = rig.getAttribute('rotation');
+                const deltaX = e.clientX - previousMousePosition.x;
+                const deltaY = e.clientY - previousMousePosition.y;
+                rotation.y += deltaX * 0.15;
+                rotation.x += deltaY * 0.10;
+                if (rotation.x < -89) rotation.x = -89;
+                if (rotation.x > 89) rotation.x = 89;
+                rig.setAttribute('rotation', rotation);
+                previousMousePosition.x = e.clientX;
+                previousMousePosition.y = e.clientY;
+            });
+
+            window.addEventListener('wheel', function (e) {
+                e.preventDefault();
+                const pos = rig.getAttribute('position');
+                if (e.deltaY > 0) pos.z += 2;
+                else pos.z -= 2;
+                if (pos.z < 10) pos.z = 10;
+                if (pos.z > 120) pos.z = 120;
+                rig.setAttribute('position', pos);
+            }, { passive: false });
+
+            window.addEventListener('keydown', function (e) {
+                const pos = rig.getAttribute('position');
+                if (e.key === 'w' || e.key === 'W') pos.y += 1;
+                if (e.key === 's' || e.key === 'S') pos.y -= 1;
+                if (e.key === 'a' || e.key === 'A') pos.x -= 1;
+                if (e.key === 'd' || e.key === 'D') pos.x += 1;
+                rig.setAttribute('position', pos);
+            });
+        });
+    </script>
+</body>
+</html>
